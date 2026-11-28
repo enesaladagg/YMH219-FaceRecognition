@@ -285,13 +285,14 @@ public sealed class VisionEngine : IDisposable
         if (context.IsLive && context.Timestamp - _lastSampleTime < SampleInterval) return;
 
         FaceAnalysisResult? face =
-            context.Faces.Count == 1 && !context.Faces[0].IsCoasting ? context.Faces[0] :
+            context.Faces.Count == 1 && !context.Faces[0].IsCoasting && context.Faces[0].ProfileSide == 0 ? context.Faces[0] :
             context.IsLive ? null : context.Faces.FirstOrDefault(f => f.TrackId == SelectedTrackId);
 
         if (face is null)
         {
             CollectionStatus = context.Faces.Count == 0
                 ? "Reddedildi: yüz bulunamadı."
+                : context.Faces.Count == 1 ? "Bekleniyor: yüzünüzü biraz daha kameraya çevirin."
                 : "Reddedildi: karede birden fazla yüz var. Tek kişi olmalı (fotoğrafta listeden yüz seçin).";
         }
         else if (Quality.IsEnabled && face.Quality is { IsAcceptable: false } report)

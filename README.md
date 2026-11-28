@@ -79,7 +79,7 @@ Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 | 3 | Canlılık Kontrolü | Göz kırpma (açık → kapalı → açık) izlenir |
 | 4 | Duygu Analizi | `emotion-ferplus-8.onnx` varsa CNN; yoksa gülümseme cascade'i + ağız / göz oranları |
 | 5 | Bakış Yönü ve Baş Açısı | Göz merkezlerinin sapması, `Math.Atan2` ile yatıklık, yön oku |
-| 6 | Vücut Duruşu | Kullanıcı örnekleriyle eğitilen k-NN; eğitilmemişse kalibrasyona göre kurallar; MoveNet ONNX varsa 17 eklem |
+| 6 | Vücut Duruşu | Kullanıcı örnekleriyle eğitilen k-NN; eğitilmemişse kalibrasyona göre kurallar; yüz kaybolunca üst vücut cascade'i; MoveNet ONNX varsa 17 eklem |
 | 7 | Odak ve Yorgunluk | 1,5 sn kapalı göz → uyuklama; açık ağız → esneme; odak skoru |
 | 8 | Mesafe Ölçer | İğne deliği modeli `D = (W × f) / P`, W = 6,3 cm |
 | 9 | El ve Kafa Jestleri | Farneback optik akışı; el sallama → anlık kayıt, baş sallama → Evet / Hayır (varsayılan kapalı) |
@@ -127,7 +127,8 @@ MainForm   Yalnızca arayüz olayları
 
 ## Bilinen Sınırlamalar / Geliştirme Notları
 
-- Haar Cascade önden bakan yüzlerde iyi çalışır; tam yan profil ve loş ışıkta yüz kaçabilir. Hafif eğik baş
+- Haar Cascade önden bakan yüzlerde iyi çalışır; yan profil ayrı cascade ile bulunur ancak profilde kimlik, duygu ve göz ölçümü yapılmaz; loş
+  ışıkta yüz kaçabilir. Hafif eğik baş
   için görüntü döndürülerek yeniden aranır, kısa kaçırmalarda son konum 0,6 sn korunur.
 - LBPH güven yüzdesi, mesafeden türetilen bir göstergedir (`(1 − mesafe / 150) × 100`), olasılık değildir.
 - Canlılık kontrolü yalnızca basit bir gösterimdir; video tekrarı ile aldatılabilir, güvenlik amaçlı kullanılamaz.

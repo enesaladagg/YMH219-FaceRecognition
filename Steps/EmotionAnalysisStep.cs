@@ -35,7 +35,7 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
 
     public override void Process(FrameContext context)
     {
-        foreach (FaceAnalysisResult face in context.Faces)
+        foreach (FaceAnalysisResult face in context.Faces.Where(f => f.ProfileSide == 0))
         {
             double[]? scores = null;
             if (_net is not null)

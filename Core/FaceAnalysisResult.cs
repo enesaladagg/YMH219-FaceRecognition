@@ -20,6 +20,8 @@ public sealed class FaceAnalysisResult
     public Rect Box { get; set; }
     /// <summary>Bu karede algılanamadı; son konumu kısa süre korunuyor.</summary>
     public bool IsCoasting { get; set; }
+    /// <summary>Yan profilden bulunduysa burnun görüntüdeki yönü: -1 sol, +1 sağ; önden ise 0.</summary>
+    public int ProfileSide { get; set; }
 
     // Yüz öznitelikleri
     /// <summary>Görüntünün solunda kalan gözün merkezi.</summary>

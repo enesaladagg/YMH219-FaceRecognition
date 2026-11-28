@@ -23,6 +23,7 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
     private readonly PostureClassifier _classifier;
     private readonly Queue<string> _history = new();
     private Net? _net;
+    private readonly CascadeClassifier? _upperBody;
     private double _baseCenterY;
     private double _lastCenterY = 0.5;
     private double _lastShift;
@@ -33,6 +34,7 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
     public BodyPostureStep(PostureClassifier classifier, ICollection<string> warnings)
     {
         _classifier = classifier;
+        _upperBody = CascadeLoader.TryLoad(AppPaths.UpperBodyCascade, warnings);
         _net = OnnxModelLoader.TryLoad(AppPaths.PoseOnnx, warnings);
     }
 
@@ -84,7 +86,7 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         if (label is null)
         {
             source = "Geometrik";
-            label = face is null ? ClassifyLostFace(context) : ClassifyByRules(context, face);
+            label = face is null ? ClassifyByUpperBody(context) ?? ClassifyLostFace(context) : ClassifyByRules(context, face);
         }
         if (label is null) return null;
         if (context.IsLive) label = Smooth(label);
@@ -133,6 +135,27 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         if (centerY > 0.72) return BodyPostureResult.Crouching;
         if (faceRatio < 0.16 && centerY < 0.38) return BodyPostureResult.Standing;
         return roll > 15 ? BodyPostureResult.Slouching : BodyPostureResult.Sitting;
+    }
+
+    /// <summary>Yüz görünmezken üst vücut cascade'i ile baş yüksekliği tahmin edilir.</summary>
+    private string? ClassifyByUpperBody(FrameContext context)
+    {
+        if (_upperBody is null || !context.IsLive || _calibrationFrames < CalibrationLength) return null;
+
+        using var small = new Mat();
+        Cv2.Resize(context.Gray, small, new OpenCvSharp.Size(), 0.5, 0.5);
+        Rect[] bodies = _upperBody.DetectMultiScale(small, 1.1, 4, HaarDetectionTypes.ScaleImage,
+            new OpenCvSharp.Size(60, 60));
+        if (bodies.Length == 0) return null;
+
+        Rect body = bodies.MaxBy(b => b.Width * b.Height);
+        // Üst vücut kutusunda baş, kutunun üst üçte birindedir.
+        double headY = (body.Y + body.Height * 0.3) / small.Height;
+        double shift = (headY - _baseCenterY) / _baseHeight;
+        return shift < -0.7 ? BodyPostureResult.Standing
+             : shift > 1.4 ? BodyPostureResult.Crouching
+             : shift > 0.5 ? BodyPostureResult.Slouching
+             : BodyPostureResult.Sitting;
     }
 
     /// <summary>Yüz kadrajdan çıktıysa en son nereye gittiğine bakılır.</summary>
@@ -226,5 +249,9 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         return ankle is Point a && a.Y - h.Y < torso * 0.5 ? BodyPostureResult.Crouching : BodyPostureResult.Sitting;
     }
 
-    public void Dispose() => _net?.Dispose();
+    public void Dispose()
+    {
+        _net?.Dispose();
+        _upperBody?.Dispose();
+    }
 }

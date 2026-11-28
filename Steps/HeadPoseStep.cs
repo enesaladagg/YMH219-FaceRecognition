@@ -15,6 +15,15 @@ public sealed class HeadPoseStep : FaceProcessorStepBase
     {
         foreach (FaceAnalysisResult face in context.Faces)
         {
+            if (face.ProfileSide != 0)
+            {
+                // Aynalı görüntüde sol = kişinin solu; fotoğrafta tersidir.
+                int side = context.IsMirrored ? face.ProfileSide : -face.ProfileSide;
+                face.GazeDirection = side > 0 ? "Sağa Bakıyor" : "Sola Bakıyor";
+                face.GazeVector = new Point2f(face.ProfileSide, 0);
+                continue;
+            }
+
             Rect box = face.Box;
             double yaw, pitch;
             if (face.LeftEye is Point2f left && face.RightEye is Point2f right)

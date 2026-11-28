@@ -8,6 +8,8 @@ namespace YMH219FaceRecognition.Steps;
 public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, IDisposable
 {
     private readonly CascadeClassifier? _cascade;
+    private readonly CascadeClassifier? _profileCascade;
+    private readonly Dictionary<Rect, int> _profileSides = new();
     private readonly FaceTracker _tracker = new();
     private readonly FacialFeatureExtractor _features;
     private readonly Dictionary<int, (Rect Box, DateTime Seen)> _recent = new();
@@ -16,6 +18,7 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
     public FaceDetectionStep(ICollection<string> warnings)
     {
         _cascade = CascadeLoader.TryLoad(AppPaths.FaceCascade, warnings);
+        _profileCascade = CascadeLoader.TryLoad(AppPaths.ProfileCascade, warnings);
         _features = new FacialFeatureExtractor(warnings);
     }
 
@@ -40,7 +43,7 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
         if (boxes.Length == 0 && context.IsLive && _recent.Count > 0)
             boxes = DetectTilted(equalized, minSize);
 
-        boxes = RemoveNested(boxes);
+        boxes = AddProfiles(equalized, RemoveNested(boxes), minSize, context.IsLive);
         int[] ids = _tracker.Assign(boxes, context.Timestamp);
 
         for (int i = 0; i < boxes.Length; i++)
@@ -54,7 +57,9 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
     private void AddFace(FrameContext context, int trackId, Rect box, bool coasting)
     {
         var face = new FaceAnalysisResult { TrackId = trackId, Box = box, IsCoasting = coasting };
-        _features.Extract(context.Gray, face, context.Timestamp);
+        face.ProfileSide = _profileSides.GetValueOrDefault(box);
+        // Profilde göz / ağız ölçümü güvenilir değildir.
+        if (face.ProfileSide == 0) _features.Extract(context.Gray, face, context.Timestamp);
         context.Faces.Add(face);
     }
 
@@ -79,6 +84,36 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
             if (!kept.Any(k => k.Contains(Center(box)))) kept.Add(box);
         }
         return kept.OrderBy(b => b.X).ToArray();
+    }
+
+    /// <summary>
+    /// Yana dönen yüzler. Cascade yalnızca bir yöne bakan profili tanıdığından
+    /// diğer yön için görüntü aynalanıp tekrar taranır.
+    /// </summary>
+    private Rect[] AddProfiles(Mat gray, Rect[] frontal, int minSize, bool isLive)
+    {
+        _profileSides.Keys.Where(k => !_recent.Values.Any(v => v.Box == k)).ToList().ForEach(k => _profileSides.Remove(k));
+
+        // Canlı akışta hız için yalnızca bir yüz kaybolduğunda (veya hiç yokken) aranır.
+        if (_profileCascade is null || (isLive && frontal.Length > 0 && frontal.Length >= _recent.Count))
+            return frontal;
+
+        var result = frontal.ToList();
+        using var mirrored = new Mat();
+        Cv2.Flip(gray, mirrored, FlipMode.Y);
+
+        foreach ((Mat image, int side) in new[] { (gray, -1), (mirrored, 1) })
+        {
+            foreach (Rect found in _profileCascade.DetectMultiScale(image, 1.1, 5, HaarDetectionTypes.ScaleImage,
+                         new OpenCvSharp.Size(minSize, minSize)))
+            {
+                Rect box = side < 0 ? found : new Rect(gray.Width - found.Right, found.Y, found.Width, found.Height);
+                if (result.Any(r => r.Contains(Center(box)) || box.Contains(Center(r)))) continue;
+                result.Add(box);
+                _profileSides[box] = side;
+            }
+        }
+        return result.OrderBy(b => b.X).ToArray();
     }
 
     private Rect[] DetectTilted(Mat gray, int minSize)
@@ -115,11 +150,13 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
         _tracker.Clear();
         _features.Reset();
         _recent.Clear();
+        _profileSides.Clear();
     }
 
     public void Dispose()
     {
         _cascade?.Dispose();
+        _profileCascade?.Dispose();
         _features.Dispose();
     }
 }

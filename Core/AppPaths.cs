@@ -10,6 +10,8 @@ public static class AppPaths
     public const string FaceCascade = "Cascades/haarcascade_frontalface_default.xml";
     public const string EyeCascade = "Cascades/haarcascade_eye.xml";
     public const string SmileCascade = "Cascades/haarcascade_smile.xml";
+    public const string ProfileCascade = "Cascades/haarcascade_profileface.xml";
+    public const string UpperBodyCascade = "Cascades/haarcascade_upperbody.xml";
 
     public const string LbphModel = "Models/trained_lbph_model.yml";
     public const string Labels = "Models/labels.json";

@@ -41,8 +41,8 @@ public sealed class LbphRecognitionStep : FaceProcessorStepBase, IResettableStep
         {
             State state = _states.Get(face.TrackId, context.Timestamp);
 
-            // Korunan (bu karede görülmeyen) yüz için yeni tahmin yapılmaz.
-            if (!face.IsCoasting)
+            // Korunan veya profilden görülen yüz için yeni tahmin yapılmaz (model önden eğitilir).
+            if (!face.IsCoasting && face.ProfileSide == 0)
             {
                 using Mat crop = FacePreprocessor.Crop(context.Gray, face.Box);
                 using Mat normalized = FacePreprocessor.ApplyClahe(crop);
