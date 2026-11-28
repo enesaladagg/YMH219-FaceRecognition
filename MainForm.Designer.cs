@@ -1,9 +1,12 @@
+using YMH219FaceRecognition.Core;
 using YMH219FaceRecognition.UI;
 
 namespace YMH219FaceRecognition;
 
 partial class MainForm
 {
+    private const int SideWidth = 280;
+
     private System.ComponentModel.IContainer components = null!;
 
     protected override void Dispose(bool disposing)
@@ -16,262 +19,137 @@ partial class MainForm
     {
         components = new System.ComponentModel.Container();
         toolTip = new ToolTip(components);
-
-        toolbar = new FlowLayoutPanel();
-        lblCamera = new Label();
-        numCamera = new NumericUpDown();
-        btnStart = new Button();
-        btnStop = new Button();
-        btnOpenImage = new Button();
-        btnSnapshot = new Button();
-        btnSaveFaces = new Button();
-        btnExport = new Button();
-        btnCalibrate = new Button();
-
-        splitMain = new SplitContainer();
-        splitContent = new SplitContainer();
-
-        sidebar = new FlowLayoutPanel();
-        grpModules = new GroupBox();
-        flowModules = new FlowLayoutPanel();
-        chkQuality = new CheckBox();
-        chkRecognition = new CheckBox();
-        chkLiveness = new CheckBox();
-        chkEmotion = new CheckBox();
-        chkHeadPose = new CheckBox();
-        chkPosture = new CheckBox();
-        chkFatigue = new CheckBox();
-        chkDistance = new CheckBox();
-        chkGesture = new CheckBox();
-        chkPrivacy = new CheckBox();
-        chkAnalytics = new CheckBox();
-        grpThreshold = new GroupBox();
-        flowThreshold = new FlowLayoutPanel();
-        trkThreshold = new TrackBar();
-        lblThreshold = new Label();
-        grpTraining = new GroupBox();
-        flowTraining = new FlowLayoutPanel();
-        lblName = new Label();
-        txtName = new TextBox();
-        btnCollect = new Button();
-        btnTrain = new Button();
-        btnDelete = new Button();
-        lblCollect = new Label();
-        lblPeople = new Label();
-
-        picVideo = new PictureBox();
-        rightLayout = new TableLayoutPanel();
-        lblFaces = new Label();
-        lvFaces = new ListView();
-        inspector = new PipelineInspector();
-        lblLog = new Label();
-        lstLog = new ListBox();
-
-        statusStrip = new StatusStrip();
-        lblStatus = new ToolStripStatusLabel();
-        lblPerformance = new ToolStripStatusLabel();
-
-        ((System.ComponentModel.ISupportInitialize)numCamera).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)splitMain).BeginInit();
-        splitMain.Panel1.SuspendLayout();
-        splitMain.Panel2.SuspendLayout();
-        splitMain.SuspendLayout();
-        ((System.ComponentModel.ISupportInitialize)splitContent).BeginInit();
-        splitContent.Panel1.SuspendLayout();
-        splitContent.Panel2.SuspendLayout();
-        splitContent.SuspendLayout();
-        ((System.ComponentModel.ISupportInitialize)trkThreshold).BeginInit();
-        ((System.ComponentModel.ISupportInitialize)picVideo).BeginInit();
         SuspendLayout();
 
-        // Üst araç çubuğu
-        toolbar.Dock = DockStyle.Top;
-        toolbar.AutoSize = true;
-        toolbar.Padding = new Padding(6);
-        toolbar.BackColor = Theme.Panel;
-        toolbar.Controls.AddRange(new Control[]
-        {
-            lblCamera, numCamera, btnStart, btnStop, btnOpenImage, btnSnapshot, btnSaveFaces, btnExport, btnCalibrate
-        });
-
-        lblCamera.Text = "Kamera No:";
-        lblCamera.AutoSize = true;
-        lblCamera.Margin = new Padding(3, 10, 3, 0);
-        numCamera.Maximum = 9;
-        numCamera.Width = 50;
-        numCamera.Margin = new Padding(3, 7, 10, 3);
-        btnStart.Text = "▶ Kamera Başlat";
-        btnStop.Text = "■ Durdur";
+        // ---- Üst araç çubuğu ----
+        toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), BackColor = Theme.Panel };
+        lblCamera = new Label { Text = "Kamera", AutoSize = true, Margin = new Padding(4, 11, 4, 0) };
+        numCamera = new NumericUpDown { Maximum = 9, Width = 48, Margin = new Padding(0, 8, 10, 0), BorderStyle = BorderStyle.FixedSingle };
+        btnStart = ToolButton("▶  Kamera Başlat", 150, primary: true);
+        btnStop = ToolButton("■  Durdur", 100);
         btnStop.Enabled = false;
-        btnOpenImage.Text = "Görüntü Seç";
-        btnSnapshot.Text = "Anlık Kaydet";
-        btnSaveFaces.Text = "Yüzleri Kaydet";
-        btnExport.Text = "CSV Rapor";
-        btnCalibrate.Text = "Duruş Kalibre Et";
-        foreach (Button button in new[] { btnStart, btnStop, btnOpenImage, btnSnapshot, btnSaveFaces, btnExport, btnCalibrate })
+        btnOpenImage = ToolButton("Görüntü Seç", 120);
+        btnSnapshot = ToolButton("Anlık Kaydet", 120);
+        btnSaveFaces = ToolButton("Yüzleri Kaydet", 130);
+        btnExport = ToolButton("CSV Rapor", 110);
+        toolbar.Controls.AddRange(new Control[] { lblCamera, numCamera, btnStart, btnStop, btnOpenImage, btnSnapshot, btnSaveFaces, btnExport });
+
+        // ---- Sol panel: sekme düğmeleri + sayfalar ----
+        var tabs = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 8, 0, 4), WrapContents = false };
+        btnTabTraining = new ModernButton { Text = "Eğitim", Size = new Size(138, 34), Primary = true };
+        btnTabModules = new ModernButton { Text = "Modüller", Size = new Size(138, 34) };
+        tabs.Controls.AddRange(new Control[] { btnTabTraining, btnTabModules });
+        pageTraining = Page();
+        pageModules = Page();
+        pageModules.Visible = false;
+
+        // ---- Eğitim sayfası: yüz tanıma ----
+        lblStep1 = Step("① Kamerayı başlatın veya fotoğraf seçin");
+        lblStep2 = Step("② Kişi adını yazıp örnek toplayın");
+        txtName = new TextBox { Width = SideWidth, MaxLength = 40, BorderStyle = BorderStyle.FixedSingle, PlaceholderText = "Kişi adı (ör. Enes)" };
+        btnCollect = SideButton("Örnek Topla", primary: true);
+        prgCollect = new ProgressBar { Visible = false, Width = SideWidth, Height = 8, Maximum = Services.VisionEngine.SamplesPerSession };
+        lblCollect = Hint("");
+        lblStep3 = Step("③ İkinci kişi için ② adımını tekrarlayın");
+        lblPeople = Hint("");
+        lblStep4 = Step("④ Modeli eğitin");
+        btnTrain = SideButton("Modeli Eğit", primary: true);
+        btnDelete = SideButton("Adı yazılan kişiyi sil");
+        lblThreshold = Hint("");
+        trkThreshold = new TrackBar { Minimum = 40, Maximum = 100, Value = 75, TickFrequency = 10, Width = SideWidth };
+
+        pageTraining.Controls.AddRange(new Control[]
         {
-            button.AutoSize = true;
-            button.MinimumSize = new Size(100, 32);
-        }
-
-        // Ana bölme: sol ayarlar | içerik
-        splitMain.Dock = DockStyle.Fill;
-        splitMain.FixedPanel = FixedPanel.Panel1;
-        splitMain.Panel1.Controls.Add(sidebar);
-        splitMain.Panel2.Controls.Add(splitContent);
-
-        // İçerik bölmesi: video | sonuçlar
-        splitContent.Dock = DockStyle.Fill;
-        splitContent.FixedPanel = FixedPanel.Panel2;
-        splitContent.Panel1.Controls.Add(picVideo);
-        splitContent.Panel2.Controls.Add(rightLayout);
-
-        // Sol panel
-        sidebar.Dock = DockStyle.Fill;
-        sidebar.FlowDirection = FlowDirection.TopDown;
-        sidebar.WrapContents = false;
-        sidebar.AutoScroll = true;
-        sidebar.Padding = new Padding(6);
-        sidebar.BackColor = Theme.Panel;
-        sidebar.Controls.AddRange(new Control[] { grpModules, grpThreshold, grpTraining });
-
-        grpModules.Text = "Analiz Modülleri";
-        grpModules.AutoSize = true;
-        grpModules.Controls.Add(flowModules);
-
-        flowModules.Dock = DockStyle.Fill;
-        flowModules.FlowDirection = FlowDirection.TopDown;
-        flowModules.WrapContents = false;
-        flowModules.AutoSize = true;
-        flowModules.MinimumSize = new Size(240, 0);
-        flowModules.Controls.AddRange(new Control[]
-        {
-            chkQuality, chkRecognition, chkLiveness, chkEmotion, chkHeadPose, chkPosture,
-            chkFatigue, chkDistance, chkGesture, chkPrivacy, chkAnalytics
+            Header("YÜZ TANIMA"), lblStep1, lblStep2, txtName, btnCollect, prgCollect, lblCollect,
+            lblStep3, lblPeople, lblStep4, btnTrain, btnDelete, Header("TANIMA EŞİĞİ"), trkThreshold, lblThreshold
         });
 
-        chkQuality.Text = "1. Veri Kalitesi Denetçisi";
-        chkRecognition.Text = "2. LBPH Kimlik Tanıma";
-        chkLiveness.Text = "3. Canlılık Kontrolü";
-        chkEmotion.Text = "4. Duygu Analizi";
-        chkHeadPose.Text = "5. Bakış Yönü / Baş Açısı";
-        chkPosture.Text = "6. Vücut Duruşu";
-        chkFatigue.Text = "7. Odak / Uyuklama";
-        chkDistance.Text = "8. Mesafe Ölçer";
-        chkGesture.Text = "9. El / Kafa Jestleri";
-        chkPrivacy.Text = "10. Gizlilik Kalkanı";
-        chkAnalytics.Text = "11. Yoklama ve Analitik";
-        foreach (CheckBox check in new[]
+        // ---- Eğitim sayfası: duruş ----
+        lblPostureHelp = Hint("Kamera açıkken bir duruş seçin; 5 saniye içinde o pozisyonu alıp bekleyin. En az 2 duruş kaydedince uygulama sizin örneklerinizle karar verir.");
+        btnStanding = SideButton(BodyPostureResult.Standing);
+        btnSitting = SideButton(BodyPostureResult.Sitting);
+        btnSlouching = SideButton(BodyPostureResult.Slouching);
+        btnCrouching = SideButton(BodyPostureResult.Crouching);
+        btnLying = SideButton(BodyPostureResult.Lying);
+        btnStanding.Tag = BodyPostureResult.Standing;
+        btnSitting.Tag = BodyPostureResult.Sitting;
+        btnSlouching.Tag = BodyPostureResult.Slouching;
+        btnCrouching.Tag = BodyPostureResult.Crouching;
+        btnLying.Tag = BodyPostureResult.Lying;
+        lblPostureState = Hint("");
+        btnCalibrate = SideButton("Dik oturuşu kalibre et");
+        btnPostureClear = SideButton("Duruş örneklerini sil");
+        toolTip.SetToolTip(btnCalibrate, "Eğitim yapılmadığında kullanılan referans: dik oturup basın.");
+
+        pageTraining.Controls.AddRange(new Control[]
         {
-            chkQuality, chkRecognition, chkLiveness, chkEmotion, chkHeadPose, chkPosture,
-            chkFatigue, chkDistance, chkGesture, chkPrivacy, chkAnalytics
-        })
-        {
-            check.AutoSize = true;
-        }
+            Header("DURUŞ EĞİTİMİ"), lblPostureHelp, btnStanding, btnSitting, btnSlouching, btnCrouching,
+            btnLying, lblPostureState, btnCalibrate, btnPostureClear
+        });
+
+        // ---- Modüller sayfası ----
+        chkQuality = Module("1. Veri Kalitesi Denetçisi");
+        chkRecognition = Module("2. LBPH Kimlik Tanıma");
+        chkLiveness = Module("3. Canlılık Kontrolü");
+        chkEmotion = Module("4. Duygu Analizi");
+        chkHeadPose = Module("5. Bakış Yönü / Baş Açısı");
+        chkPosture = Module("6. Vücut Duruşu");
+        chkFatigue = Module("7. Odak / Uyuklama");
+        chkDistance = Module("8. Mesafe Ölçer");
+        chkGesture = Module("9. El / Kafa Jestleri");
+        chkPrivacy = Module("10. Gizlilik Kalkanı");
+        chkAnalytics = Module("11. Yoklama ve Analitik");
         toolTip.SetToolTip(chkGesture, "Açıkken el sallamak görüntüyü CapturedFaces klasörüne kaydeder.");
         toolTip.SetToolTip(chkPrivacy, "Tanınmayan yüzleri bulanıklaştırır.");
-
-        grpThreshold.Text = "Tanıma Eşiği";
-        grpThreshold.AutoSize = true;
-        grpThreshold.Controls.Add(flowThreshold);
-
-        flowThreshold.Dock = DockStyle.Fill;
-        flowThreshold.FlowDirection = FlowDirection.TopDown;
-        flowThreshold.WrapContents = false;
-        flowThreshold.AutoSize = true;
-        flowThreshold.Controls.AddRange(new Control[] { trkThreshold, lblThreshold });
-
-        trkThreshold.Minimum = 40;
-        trkThreshold.Maximum = 100;
-        trkThreshold.Value = 75;
-        trkThreshold.TickFrequency = 10;
-        trkThreshold.Width = 240;
-        lblThreshold.AutoSize = true;
-        lblThreshold.MaximumSize = new Size(240, 0);
-
-        grpTraining.Text = "Eğitim (Veri Ekleme)";
-        grpTraining.AutoSize = true;
-        grpTraining.Controls.Add(flowTraining);
-
-        flowTraining.Dock = DockStyle.Fill;
-        flowTraining.FlowDirection = FlowDirection.TopDown;
-        flowTraining.WrapContents = false;
-        flowTraining.AutoSize = true;
-        flowTraining.Controls.AddRange(new Control[]
+        pageModules.Controls.AddRange(new Control[]
         {
-            lblName, txtName, btnCollect, btnTrain, btnDelete, lblCollect, lblPeople
+            Header("ANALİZ MODÜLLERİ"), chkQuality, chkRecognition, chkLiveness, chkEmotion, chkHeadPose,
+            chkPosture, chkFatigue, chkDistance, chkGesture, chkPrivacy, chkAnalytics
         });
 
-        lblName.Text = "Kişi adı:";
-        lblName.AutoSize = true;
-        txtName.Width = 240;
-        txtName.MaxLength = 40;
-        btnCollect.Text = "Örnek Topla";
-        btnTrain.Text = "Modeli Eğit";
-        btnDelete.Text = "Bu Kişiyi Sil";
-        foreach (Button button in new[] { btnCollect, btnTrain, btnDelete })
-        {
-            button.Size = new Size(240, 32);
-        }
-        lblCollect.AutoSize = true;
-        lblCollect.MaximumSize = new Size(240, 0);
-        lblPeople.AutoSize = true;
-        lblPeople.MaximumSize = new Size(240, 0);
-
-        // Video
-        picVideo.Dock = DockStyle.Fill;
-        picVideo.SizeMode = PictureBoxSizeMode.Zoom;
-        picVideo.BackColor = Color.Black;
-
-        // Sağ panel
-        rightLayout.Dock = DockStyle.Fill;
-        rightLayout.Padding = new Padding(6);
-        rightLayout.BackColor = Theme.Panel;
-        rightLayout.ColumnCount = 1;
+        // ---- Sağ panel ----
+        rightLayout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(8), BackColor = Theme.Panel, ColumnCount = 1, RowCount = 5 };
         rightLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        rightLayout.RowCount = 5;
         rightLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rightLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 45F));
         rightLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150F));
         rightLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rightLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 55F));
-        rightLayout.Controls.Add(lblFaces, 0, 0);
-        rightLayout.Controls.Add(lvFaces, 0, 1);
-        rightLayout.Controls.Add(inspector, 0, 2);
-        rightLayout.Controls.Add(lblLog, 0, 3);
-        rightLayout.Controls.Add(lstLog, 0, 4);
-
-        lblFaces.Text = "Algılanan Yüzler (müfettiş için satır seçin)";
-        lblFaces.AutoSize = true;
-
-        lvFaces.Dock = DockStyle.Fill;
-        lvFaces.View = View.Details;
-        lvFaces.FullRowSelect = true;
-        lvFaces.MultiSelect = false;
-        lvFaces.HideSelection = false;
-        lvFaces.ShowItemToolTips = true;
+        lvFaces = new ListView
+        {
+            Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false,
+            HideSelection = false, ShowItemToolTips = true, BorderStyle = BorderStyle.None
+        };
         lvFaces.Columns.Add("#", 35);
         lvFaces.Columns.Add("Kişi", 95);
-        lvFaces.Columns.Add("% Güven", 65);
+        lvFaces.Columns.Add("% Güven", 70);
         lvFaces.Columns.Add("Durum", 260);
+        inspector = new PipelineInspector { Dock = DockStyle.Fill };
+        lstLog = new ListBox { Dock = DockStyle.Fill, HorizontalScrollbar = true, IntegralHeight = false, BorderStyle = BorderStyle.None };
+        rightLayout.Controls.Add(Header("ALGILANAN YÜZLER"), 0, 0);
+        rightLayout.Controls.Add(lvFaces, 0, 1);
+        rightLayout.Controls.Add(inspector, 0, 2);
+        rightLayout.Controls.Add(Header("OLAY GÜNLÜĞÜ"), 0, 3);
+        rightLayout.Controls.Add(lstLog, 0, 4);
 
-        inspector.Dock = DockStyle.Fill;
+        // ---- Orta alan ve bölmeler ----
+        picVideo = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black };
+        splitMain = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
+        splitContent = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2 };
+        splitMain.Panel1.BackColor = Theme.Panel;
+        splitMain.Panel1.Controls.Add(pageTraining);
+        splitMain.Panel1.Controls.Add(pageModules);
+        splitMain.Panel1.Controls.Add(tabs);
+        splitMain.Panel2.Controls.Add(splitContent);
+        splitContent.Panel1.Controls.Add(picVideo);
+        splitContent.Panel2.Controls.Add(rightLayout);
 
-        lblLog.Text = "Olay Günlüğü";
-        lblLog.AutoSize = true;
-        lstLog.Dock = DockStyle.Fill;
-        lstLog.HorizontalScrollbar = true;
-        lstLog.IntegralHeight = false;
-
-        // Durum çubuğu
+        statusStrip = new StatusStrip { BackColor = Theme.Panel };
+        lblStatus = new ToolStripStatusLabel { Text = "Hazır", Spring = true, TextAlign = ContentAlignment.MiddleLeft };
+        lblPerformance = new ToolStripStatusLabel();
         statusStrip.Items.AddRange(new ToolStripItem[] { lblStatus, lblPerformance });
-        statusStrip.BackColor = Theme.Panel;
-        lblStatus.Text = "Hazır";
-        lblStatus.Spring = true;
-        lblStatus.TextAlign = ContentAlignment.MiddleLeft;
 
-        // Form
+        // ---- Form ----
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
         ClientSize = new Size(1360, 800);
@@ -282,35 +160,58 @@ partial class MainForm
         Controls.Add(splitMain);
         Controls.Add(toolbar);
         Controls.Add(statusStrip);
-
-        ((System.ComponentModel.ISupportInitialize)numCamera).EndInit();
-        splitMain.Panel1.ResumeLayout(false);
-        splitMain.Panel2.ResumeLayout(false);
-        ((System.ComponentModel.ISupportInitialize)splitMain).EndInit();
-        splitMain.ResumeLayout(false);
-        splitContent.Panel1.ResumeLayout(false);
-        splitContent.Panel2.ResumeLayout(false);
-        ((System.ComponentModel.ISupportInitialize)splitContent).EndInit();
-        splitContent.ResumeLayout(false);
-        ((System.ComponentModel.ISupportInitialize)trkThreshold).EndInit();
-        ((System.ComponentModel.ISupportInitialize)picVideo).EndInit();
         ResumeLayout(false);
         PerformLayout();
     }
 
+    // ---- Aynı görünümdeki kontrolleri üreten yardımcılar ----
+
+    private static ModernButton ToolButton(string text, int width, bool primary = false) =>
+        new() { Text = text, Size = new Size(width, 34), Primary = primary };
+
+    private static ModernButton SideButton(string text, bool primary = false) =>
+        new() { Text = text, Size = new Size(SideWidth, 32), Primary = primary };
+
+    private static FlowLayoutPanel Page() => new()
+    {
+        Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+        AutoScroll = true, Padding = new Padding(8, 0, 0, 8)
+    };
+
+    private static Label Header(string text) => new()
+    {
+        Text = text, AutoSize = true, Margin = new Padding(3, 12, 3, 6),
+        ForeColor = Theme.Accent, Font = new Font("Segoe UI Semibold", 9F)
+    };
+
+    private static Label Step(string text) => new()
+    {
+        Text = text, AutoSize = true, MaximumSize = new Size(SideWidth, 0), Margin = new Padding(3, 8, 3, 4)
+    };
+
+    private static Label Hint(string text) => new()
+    {
+        Text = text, AutoSize = true, MaximumSize = new Size(SideWidth, 0), ForeColor = Theme.Muted
+    };
+
+    private static CheckBox Module(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(3, 4, 3, 4) };
+
     private ToolTip toolTip = null!;
-    private FlowLayoutPanel toolbar = null!, sidebar = null!, flowModules = null!, flowThreshold = null!, flowTraining = null!;
-    private Label lblCamera = null!, lblThreshold = null!, lblName = null!, lblCollect = null!, lblPeople = null!, lblFaces = null!, lblLog = null!;
+    private FlowLayoutPanel toolbar = null!, pageTraining = null!, pageModules = null!;
+    private Label lblCamera = null!, lblThreshold = null!, lblCollect = null!, lblPeople = null!, lblStep1 = null!,
+        lblStep2 = null!, lblStep3 = null!, lblStep4 = null!, lblPostureHelp = null!, lblPostureState = null!;
     private NumericUpDown numCamera = null!;
-    private Button btnStart = null!, btnStop = null!, btnOpenImage = null!, btnSnapshot = null!, btnSaveFaces = null!,
-        btnExport = null!, btnCalibrate = null!, btnCollect = null!, btnTrain = null!, btnDelete = null!;
-    private SplitContainer splitMain = null!, splitContent = null!;
-    private GroupBox grpModules = null!, grpThreshold = null!, grpTraining = null!;
+    private ModernButton btnStart = null!, btnStop = null!, btnOpenImage = null!, btnSnapshot = null!, btnSaveFaces = null!,
+        btnExport = null!, btnTabTraining = null!, btnTabModules = null!, btnCollect = null!, btnTrain = null!,
+        btnDelete = null!, btnStanding = null!, btnSitting = null!, btnSlouching = null!, btnCrouching = null!,
+        btnLying = null!, btnCalibrate = null!, btnPostureClear = null!;
     private CheckBox chkQuality = null!, chkRecognition = null!, chkLiveness = null!, chkEmotion = null!, chkHeadPose = null!,
         chkPosture = null!, chkFatigue = null!, chkDistance = null!, chkGesture = null!, chkPrivacy = null!, chkAnalytics = null!;
+    private ProgressBar prgCollect = null!;
     private TrackBar trkThreshold = null!;
     private TextBox txtName = null!;
     private PictureBox picVideo = null!;
+    private SplitContainer splitMain = null!, splitContent = null!;
     private TableLayoutPanel rightLayout = null!;
     private ListView lvFaces = null!;
     private PipelineInspector inspector = null!;

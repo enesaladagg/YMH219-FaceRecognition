@@ -21,6 +21,8 @@ public partial class MainForm : Form
     private int _sourceGeneration;
     private bool _updatingList;
     private bool _wasCollecting;
+    private bool _wasRecording;
+    private int _peopleCount;
 
     public MainForm(VisionEngine engine)
     {
@@ -28,9 +30,14 @@ public partial class MainForm : Form
         InitializeComponent();
         ApplyTheme(this);
         BindModules();
+        BindPostureButtons();
+        DarkMode.StyleListHeader(lvFaces);
+        foreach (Control control in new Control[] { pageTraining, pageModules, lvFaces, lstLog })
+            DarkMode.ApplyScrollBars(control);
         WireEvents();
         UpdateThresholdLabel();
         RefreshPeople();
+        UpdatePostureState();
         DrainLog();
     }
 
@@ -67,7 +74,11 @@ public partial class MainForm : Form
 
     private void WireEvents()
     {
+        HandleCreated += (_, _) => DarkMode.ApplyTitleBar(this);
         Load += (_, _) => ArrangeSplitters();
+        btnTabTraining.Click += (_, _) => ShowPage(training: true);
+        btnTabModules.Click += (_, _) => ShowPage(training: false);
+        btnPostureClear.Click += (_, _) => RunSafely("Duruş örneklerini silme", ClearPostureSamples);
         Shown += (_, _) => ShowStartupWarnings();
         FormClosing += OnFormClosing;
 
@@ -107,21 +118,97 @@ public partial class MainForm : Form
     private void ArrangeSplitters()
     {
         float scale = DeviceDpi / 96f;
-        splitMain.SplitterDistance = (int)(285 * scale);
+        splitMain.SplitterDistance = (int)(318 * scale);
         splitContent.SplitterDistance = Math.Max(300, splitContent.Width - (int)(390 * scale));
         foreach (ColumnHeader column in lvFaces.Columns) column.Width = (int)(column.Width * scale);
+    }
+
+    private void BindPostureButtons()
+    {
+        foreach (ModernButton button in PostureButtons())
+        {
+            button.Click += (_, _) =>
+            {
+                string label = (string)button.Tag!;
+                if (_engine.RecordingPosture is not null)
+                {
+                    _engine.StopPostureRecording();
+                }
+                else if (!IsCameraRunning)
+                {
+                    Warn("Duruş eğitimi için önce kamerayı başlatın.");
+                }
+                else
+                {
+                    _engine.StartPostureRecording(label);
+                    _wasRecording = true;
+                }
+                UpdatePostureState();
+                DrainLog();
+            };
+        }
+    }
+
+    private ModernButton[] PostureButtons() => new[] { btnStanding, btnSitting, btnSlouching, btnCrouching, btnLying };
+
+    private void ClearPostureSamples()
+    {
+        if (MessageBox.Show(this, "Kaydedilen tüm duruş örnekleri silinsin mi?", "Duruş Örnekleri",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return;
+        _engine.ClearPostureModel();
+        _engine.Log("Duruş örnekleri silindi.");
+        UpdatePostureState();
+    }
+
+    /// <summary>Duruş düğmelerinde örnek sayısını ve sınıflandırıcının durumunu gösterir.</summary>
+    private void UpdatePostureState()
+    {
+        string? recording = _engine.RecordingPosture;
+        foreach (ModernButton button in PostureButtons())
+        {
+            string label = (string)button.Tag!;
+            int count = _engine.PostureModel.Count(label);
+            string text = recording == label ? $"{label}: durdur" : count > 0 ? $"✓ {label} ({count})" : label;
+            if (button.Text != text) button.Text = text;
+            button.Primary = recording == label;
+        }
+        lblPostureState.Text = _engine.PostureModel.IsTrained
+            ? "✓ Duruş modeli eğitildi; kararlar sizin örneklerinizden."
+            : "Henüz eğitilmedi; geometrik kurallar kullanılıyor.";
+        lblPostureState.ForeColor = _engine.PostureModel.IsTrained ? Theme.Success : Theme.Muted;
+
+        if (_wasRecording && recording is null)
+        {
+            _wasRecording = false;
+            System.Media.SystemSounds.Asterisk.Play(); // uzaktayken kaydın bittiği duyulsun
+        }
+    }
+
+    /// <summary>Tamamlanan eğitim adımlarını yeşil işaretler.</summary>
+    private void UpdateGuide()
+    {
+        void Mark(Label label, bool done) => label.ForeColor = done ? Theme.Success : Theme.Text;
+
+        int people = _peopleCount;
+        Mark(lblStep1, IsCameraRunning || _stillImage is not null);
+        Mark(lblStep2, people >= 1);
+        Mark(lblStep3, people >= 2);
+        Mark(lblStep4, _engine.Model.IsReady);
+    }
+
+    private void ShowPage(bool training)
+    {
+        pageTraining.Visible = training;
+        pageModules.Visible = !training;
+        btnTabTraining.Primary = training;
+        btnTabModules.Primary = !training;
     }
 
     private static void ApplyTheme(Control root)
     {
         switch (root)
         {
-            case Button button:
-                button.FlatStyle = FlatStyle.Flat;
-                button.FlatAppearance.BorderColor = Theme.Accent;
-                button.BackColor = Theme.Control;
-                button.ForeColor = Theme.Text;
-                break;
             case TextBox or ListBox or ListView or NumericUpDown:
                 root.BackColor = Theme.Control;
                 root.ForeColor = Theme.Text;
@@ -130,8 +217,8 @@ public partial class MainForm : Form
                 root.BackColor = Theme.Background;
                 root.ForeColor = Theme.Text;
                 break;
-            case GroupBox or Label or CheckBox:
-                if (root.ForeColor != Theme.Muted) root.ForeColor = Theme.Text;
+            case Label or CheckBox:
+                if (root.ForeColor != Theme.Muted && root.ForeColor != Theme.Accent) root.ForeColor = Theme.Text;
                 break;
         }
         foreach (Control child in root.Controls) ApplyTheme(child);
@@ -176,12 +263,14 @@ public partial class MainForm : Form
         finally
         {
             _engine.StopCollection();
+            _engine.StopPostureRecording();
             _cameraCancel.Dispose();
             _cameraCancel = null;
             if (!IsDisposed)
             {
                 SetCameraButtons(running: false);
                 UpdateCollectionState();
+                UpdatePostureState();
                 DrainLog();
             }
         }
@@ -236,6 +325,7 @@ public partial class MainForm : Form
             _engine.SelectedTrackId = 0;
             await ReprocessStillAsync();
             lblStatus.Text = "Fotoğraf: " + Path.GetFileName(dialog.FileName);
+            UpdateGuide();
         }
         catch (Exception ex)
         {
@@ -293,6 +383,7 @@ public partial class MainForm : Form
         btnStart.Enabled = !running;
         numCamera.Enabled = !running;
         btnStop.Enabled = running;
+        UpdateGuide();
     }
 
     // ---------------- Sonuçları gösterme ----------------
@@ -305,6 +396,8 @@ public partial class MainForm : Form
         inspector.SetPreviews(snapshot.RawFace, snapshot.ClaheFace, snapshot.LbpFace);
 
         UpdateFaceList(snapshot);
+        UpdateGuide();
+        UpdatePostureState();
 
         lblPerformance.Text = snapshot.Fps > 0
             ? $"FPS: {snapshot.Fps:F1} | İşlem: {snapshot.ProcessingMs:F0} ms"
@@ -409,6 +502,8 @@ public partial class MainForm : Form
     private void UpdateCollectionState()
     {
         btnCollect.Text = _engine.IsCollecting ? "Toplamayı Durdur" : "Örnek Topla";
+        prgCollect.Value = _engine.IsCollecting ? Math.Min(_engine.CollectedCount, prgCollect.Maximum) : 0;
+        prgCollect.Visible = _engine.IsCollecting;
         lblCollect.Text = _engine.CollectionStatus;
         if (_wasCollecting && !_engine.IsCollecting)
         {
@@ -427,6 +522,7 @@ public partial class MainForm : Form
         {
             string result = await Task.Run(() => _engine.Model.Train(_engine.Dataset));
             _engine.Log(result);
+            UpdateGuide();
             lblStatus.Text = result;
             await ReprocessStillAsync();
         }
@@ -471,6 +567,7 @@ public partial class MainForm : Form
             else
             {
                 _engine.Model.Clear();
+                UpdateGuide();
                 await ReprocessStillAsync();
             }
         }
@@ -484,6 +581,7 @@ public partial class MainForm : Form
     private void RefreshPeople()
     {
         List<string> people = _engine.Dataset.GetPeople();
+        _peopleCount = people.Count;
         lblPeople.Text = people.Count == 0
             ? "Kayıtlı örnek yok."
             : "Kayıtlı kişiler:\n" + string.Join("\n", people.Select(p => $"• {p} ({_engine.Dataset.CountSamples(p)} örnek)"));
