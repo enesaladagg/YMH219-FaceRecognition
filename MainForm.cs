@@ -22,6 +22,7 @@ public partial class MainForm : Form
     private bool _updatingList;
     private bool _wasCollecting;
     private bool _wasRecording;
+    private long _lastTextUpdate;
     private int _peopleCount;
 
     public MainForm(VisionEngine engine)
@@ -32,6 +33,7 @@ public partial class MainForm : Form
         BindModules();
         BindPostureButtons();
         DarkMode.StyleListHeader(lvFaces);
+        DarkMode.EnableDoubleBuffer(lvFaces);
         foreach (Control control in new Control[] { pageTraining, pageModules, lvFaces, lstLog })
             DarkMode.ApplyScrollBars(control);
         WireEvents();
@@ -394,6 +396,16 @@ public partial class MainForm : Form
         picVideo.Image = snapshot.Image;
         previous?.Dispose();
         inspector.SetPreviews(snapshot.RawFace, snapshot.ClaheFace, snapshot.LbpFace);
+
+        // Metinler her karede değil saniyede birkaç kez yenilenir (titreme olmaz).
+        if (IsCameraRunning && Environment.TickCount64 - _lastTextUpdate < 300)
+        {
+            DrainLog();
+            UpdateCollectionState();
+            UpdatePostureState();
+            return;
+        }
+        _lastTextUpdate = Environment.TickCount64;
 
         UpdateFaceList(snapshot);
         UpdateGuide();

@@ -48,6 +48,8 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
 
         for (int i = 0; i < boxes.Length; i++)
         {
+            if (context.IsLive && !_profileSides.ContainsKey(boxes[i]) && _recent.TryGetValue(ids[i], out var previous))
+                boxes[i] = Blend(previous.Box, boxes[i]);
             _recent[ids[i]] = (boxes[i], context.Timestamp);
             AddFace(context, ids[i], boxes[i], coasting: false);
         }
@@ -141,6 +143,13 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
             }).Where(r => r.Width >= minSize / 2 && r.Height >= minSize / 2).ToArray();
         }
         return Array.Empty<Rect>();
+    }
+
+    /// <summary>Kutu her karede birkaç piksel oynamasın diye önceki konumla harmanlanır.</summary>
+    private static Rect Blend(Rect old, Rect now)
+    {
+        static int Mix(int a, int b) => (int)Math.Round(a * 0.4 + b * 0.6);
+        return new Rect(Mix(old.X, now.X), Mix(old.Y, now.Y), Mix(old.Width, now.Width), Mix(old.Height, now.Height));
     }
 
     private static OpenCvSharp.Point Center(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);

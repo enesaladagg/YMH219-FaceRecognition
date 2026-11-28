@@ -22,6 +22,12 @@ public static class DarkMode
     public static void ApplyScrollBars(Control control) =>
         control.HandleCreated += (_, _) => _ = SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
 
+    /// <summary>Liste yenilenirken yanıp sönmeyi engeller (özellik korumalı olduğundan yansıma).</summary>
+    public static void EnableDoubleBuffer(Control control) =>
+        typeof(Control).GetProperty("DoubleBuffered",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.SetValue(control, true);
+
     public static void StyleListHeader(ListView list)
     {
         list.OwnerDraw = true;

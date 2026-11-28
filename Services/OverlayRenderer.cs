@@ -29,6 +29,12 @@ public static class OverlayRenderer
         if (context.Posture is not null) DrawSkeleton(g, context.Posture, unit);
         foreach (FaceAnalysisResult face in context.Faces)
             DrawFace(g, font, face, unit, face.TrackId == selectedTrackId);
+        FaceAnalysisResult? selected = context.Faces.FirstOrDefault(f => f.TrackId == selectedTrackId);
+        if (selected is not null)
+        {
+            using var small = new Font("Segoe UI", 11 * unit, FontStyle.Regular, GraphicsUnit.Pixel);
+            DrawDetailPanel(g, small, selected, bitmap.Width, unit);
+        }
         DrawHeader(g, font, context, unit);
         if (context.Banner is not null) DrawBanner(g, context.Banner, bitmap.Width, bitmap.Height, unit);
         return bitmap;
@@ -56,23 +62,60 @@ public static class OverlayRenderer
 
         if (face.GazeDirection is not null) DrawGazeArrow(g, face, unit);
 
-        // Etiketler görüntünün altından taşmasın.
-        float y = Math.Max(0, Math.Min(box.Bottom + 2, g.VisibleClipBounds.Height - 8 * (font.Height + 1)));
-        void Line(string text, Color textColor)
+        // Kutunun altında yalnızca kısa duygu etiketi; ayrıntılar sabit paneldedir.
+        if (face.Emotion is not null) DrawLabel(g, font, face.Emotion, box.Left, box.Bottom + 2, Info);
+        if (face.Liveness == LivenessState.NotVerified)
+            DrawLabel(g, font, "Canlılık Doğrulanmadı (Statik Görüntü?)", box.Left, box.Bottom + font.Height + 4, Warning);
+    }
+
+    /// <summary>
+    /// Seçili yüzün ayrıntıları sağ üstte, satır sayısı ve konumu hiç değişmeyen bir panelde
+    /// gösterilir; değerler yenilenirken yazılar yer değiştirmez.
+    /// </summary>
+    private static void DrawDetailPanel(Graphics g, Font font, FaceAnalysisResult face, int width, float unit)
+    {
+        var rows = new List<(string Title, string Value, Color Color)>
         {
-            DrawLabel(g, font, text, box.Left, y, textColor);
-            y += font.Height + 1;
+            ("Kişi", face.Name, face.IsKnown ? Known : Unknown),
+            ("Canlılık", face.Liveness switch
+            {
+                LivenessState.Verified => "Doğrulandı",
+                LivenessState.Checking => "Göz kırpın",
+                LivenessState.NotVerified => "Doğrulanmadı",
+                _ => "-"
+            }, face.Liveness == LivenessState.Verified ? Known : Warning)
+        };
+
+        foreach (string emotion in new[] { "Mutlu", "Nötr", "Şaşkın", "Ciddi/Odaklı" })
+        {
+            // Yüzdeler 5'lik adımlarla yazılır; son hane sürekli oynamaz.
+            string value = face.EmotionScores.TryGetValue(emotion, out double score)
+                ? $"%{Math.Round(score / 5) * 5:F0}" : "-";
+            rows.Add((emotion, value, emotion == face.Emotion ? Known : Color.White));
         }
 
-        if (face.Liveness == LivenessState.NotVerified) Line("Canlılık Doğrulanmadı (Statik Görüntü?)", Warning);
-        else if (face.Liveness == LivenessState.Checking) Line("Canlılık kontrol ediliyor: göz kırpın", Info);
-        else if (face.Liveness == LivenessState.Verified) Line("Canlılık Doğrulandı", Known);
-        if (face.Emotion is not null) Line($"{face.Emotion} %{face.EmotionScores[face.Emotion]:F0}", Info);
-        if (face.GazeDirection is not null) Line($"{face.GazeDirection} | Yatıklık {face.RollDegrees:F0}°", Info);
-        if (face.DistanceCm is double cm) Line($"Mesafe: {cm:F0} cm - {face.DistanceNote}", face.DistanceNote == "İdeal" ? Known : Warning);
-        if (face.FocusScore is double focus) Line($"Odak Skoru: %{focus:F0}", focus >= 60 ? Known : Warning);
-        if (face.IsDrowsy) Line("Uyuklama Uyarısı", Unknown);
-        if (face.IsYawning) Line("Esneme Algılandı", Warning);
+        rows.Add(("Bakış", face.GazeDirection?.Replace(" Bakıyor", "") ?? "-", Info));
+        rows.Add(("Mesafe", face.DistanceCm is double cm ? $"{Math.Round(cm / 5) * 5:F0} cm {face.DistanceNote}" : "-",
+            face.DistanceNote == "İdeal" ? Known : Warning));
+        rows.Add(("Odak", face.FocusScore is double focus ? $"%{Math.Round(focus / 5) * 5:F0}" : "-",
+            face.FocusScore >= 60 ? Known : Warning));
+        rows.Add(("Uyarı", face.IsDrowsy ? "Uyuklama Uyarısı" : face.IsYawning ? "Esneme Algılandı" : "-",
+            face.IsDrowsy ? Unknown : Warning));
+
+        float line = font.Height + 2 * unit;
+        float panelWidth = 215 * unit, left = width - panelWidth - 4 * unit, top = 4 * unit;
+        using var background = new SolidBrush(Color.FromArgb(175, 15, 15, 20));
+        g.FillRectangle(background, left, top, panelWidth, rows.Count * line + 8 * unit);
+
+        using var muted = new SolidBrush(Color.FromArgb(180, 185, 200));
+        float y = top + 4 * unit;
+        foreach (var (title, value, color) in rows)
+        {
+            g.DrawString(title, font, muted, left + 6 * unit, y);
+            using var brush = new SolidBrush(color);
+            g.DrawString(value, font, brush, left + 82 * unit, y);
+            y += line;
+        }
     }
 
     private static void DrawGazeArrow(Graphics g, FaceAnalysisResult face, float unit)

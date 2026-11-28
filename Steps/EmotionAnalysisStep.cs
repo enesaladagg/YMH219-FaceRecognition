@@ -13,10 +13,15 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
     private const string Surprised = "Şaşkın";
     private const string Serious = "Ciddi/Odaklı";
     private static readonly string[] Labels = { Happy, Neutral, Surprised, Serious };
+    private const double SwitchMargin = 12;
+    private static readonly TimeSpan SwitchDelay = TimeSpan.FromSeconds(0.6);
 
     private sealed class State
     {
         public double[]? Smoothed;
+        public string? Shown;
+        public string? Candidate;
+        public DateTime CandidateSince;
     }
 
     private readonly CascadeClassifier? _smileCascade;
@@ -58,14 +63,41 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
             State state = _states.Get(face.TrackId, context.Timestamp);
             state.Smoothed = state.Smoothed is null
                 ? scores
-                : state.Smoothed.Zip(scores, (old, now) => old * 0.6 + now * 0.4).ToArray();
+                : face.IsCoasting ? state.Smoothed
+                : state.Smoothed.Zip(scores, (old, now) => old * 0.85 + now * 0.15).ToArray();
 
             double total = state.Smoothed.Sum();
             for (int i = 0; i < Labels.Length; i++)
                 face.EmotionScores[Labels[i]] = state.Smoothed[i] / total * 100;
-            face.Emotion = face.EmotionScores.MaxBy(p => p.Value).Key;
+            face.Emotion = Stabilize(state, face.EmotionScores, context.Timestamp);
         }
     }
+
+    /// <summary>
+    /// Gösterilen duygu, yenisi belirgin biçimde öne geçip bir süre öyle kalmadan değişmez.
+    /// </summary>
+    public static string Stabilize(ref string? shown, ref string? candidate, ref DateTime since,
+        IReadOnlyDictionary<string, double> scores, DateTime now)
+    {
+        string leader = scores.MaxBy(p => p.Value).Key;
+        if (shown is null) return shown = leader;
+
+        if (leader == shown || scores[leader] - scores[shown] < SwitchMargin)
+        {
+            candidate = null;
+            return shown;
+        }
+        if (candidate != leader)
+        {
+            candidate = leader;
+            since = now;
+        }
+        if (now - since >= SwitchDelay) shown = leader;
+        return shown;
+    }
+
+    private static string Stabilize(State state, IReadOnlyDictionary<string, double> scores, DateTime now) =>
+        Stabilize(ref state.Shown, ref state.Candidate, ref state.CandidateSince, scores, now);
 
     private double[] PredictWithNetwork(Mat gray, Rect box)
     {
