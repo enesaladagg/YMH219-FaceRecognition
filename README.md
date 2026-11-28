@@ -45,12 +45,19 @@ Visual Studio kullanıyorsanız `YMH219-FaceRecognition.sln` dosyasını açıp 
 4. Tanınan yüzler **yeşil**, bilinmeyenler **kırmızı** çerçeve alır. Eşiği kaydırıcıyla ayarlayın.
 5. **CSV Rapor** ile yoklama ve süre istatistiklerini dışa aktarın.
 
+### Duruş eğitimi
+
+Kamera açıkken **Eğitim** sayfasının altındaki duruş düğmelerinden birine basın (ör. "Ayakta"); 5 saniyelik
+geri sayımda o pozisyonu alın, ses duyulana kadar bekleyin. En az iki duruş (en iyisi hepsi) kaydedilince
+uygulama kendi örneklerinizden k-en yakın komşu (k-NN) ile karar verir. Kamera yeri veya ortam değişirse
+yeniden kaydedin. Eğitim yapılmazsa ilk saniyelerdeki dik oturuş referans alınarak kurallar uygulanır.
+
 Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 
 | Klasör | İçerik |
 |---|---|
 | `Dataset/{KisiAdi}/` | Eğitim örnekleri (100x100 gri) |
-| `Models/` | `trained_lbph_model.yml`, `labels.json` |
+| `Models/` | `trained_lbph_model.yml`, `labels.json`, `posture_samples.json` |
 | `CapturedFaces/` | Anlık kayıtlar ve kırpılan yüzler |
 | `Reports/` | CSV raporları |
 
@@ -72,7 +79,7 @@ Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 | 3 | Canlılık Kontrolü | Göz kırpma (açık → kapalı → açık) izlenir |
 | 4 | Duygu Analizi | `emotion-ferplus-8.onnx` varsa CNN; yoksa gülümseme cascade'i + ağız / göz oranları |
 | 5 | Bakış Yönü ve Baş Açısı | Göz merkezlerinin sapması, `Math.Atan2` ile yatıklık, yön oku |
-| 6 | Vücut Duruşu | MoveNet ONNX varsa 17 eklem; yoksa baş konumu / boyutu / eğimi ile sınıflandırma |
+| 6 | Vücut Duruşu | Kullanıcı örnekleriyle eğitilen k-NN; eğitilmemişse kalibrasyona göre kurallar; MoveNet ONNX varsa 17 eklem |
 | 7 | Odak ve Yorgunluk | 1,5 sn kapalı göz → uyuklama; açık ağız → esneme; odak skoru |
 | 8 | Mesafe Ölçer | İğne deliği modeli `D = (W × f) / P`, W = 6,3 cm |
 | 9 | El ve Kafa Jestleri | Farneback optik akışı; el sallama → anlık kayıt, baş sallama → Evet / Hayır (varsayılan kapalı) |
@@ -125,8 +132,8 @@ MainForm   Yalnızca arayüz olayları
 - Canlılık kontrolü yalnızca basit bir gösterimdir; video tekrarı ile aldatılabilir, güvenlik amaçlı kullanılamaz.
 - Göz / ağız açıklığı yüz noktaları (landmark) olmadan piksel tabanlı tahmin edilir; gözlük, sakal ve ışık
   uyuklama, esneme ve duygu sonuçlarını etkiler.
-- Duruş sınıflandırması geometrik modda yüz konumuna dayanır; ayakta / çömelmiş / yatar durumları kabaca
-  tahmin edilir. Yatar pozisyonda yüz algılanamayabilir.
+- Duruş eğitimi aynı kamera konumu, ortam ve kişi için geçerlidir (öznitelikler küçültülmüş görüntü ve yüz
+  konumudur). Ayakta veya çömelirken kameranın sizi görmesi gerekir. Eğitimsiz modda sonuçlar kabadır.
 - Mesafe, kameranın yatay görüş açısı 60° varsayılarak hesaplanır; kalibrasyon yapılmamıştır.
 - Jest eşikleri sabittir; arka planda hareket varsa yanlış algılama olabilir.
 - ONNX modları model dosyaları olmadan geliştirildi ve henüz gerçek modellerle denenmedi.
