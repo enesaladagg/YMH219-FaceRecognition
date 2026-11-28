@@ -1,0 +1,16 @@
+# Derleme çıktıları
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Kişisel / biyometrik veriler asla depoya yüklenmez
+Dataset/
+CapturedFaces/
+Reports/
+Models/*.yml
+Models/labels.json
+
+# Büyük derin öğrenme modelleri
+Models/*.onnx

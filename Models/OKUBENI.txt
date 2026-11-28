@@ -1,0 +1,8 @@
+Bu klasör isteğe bağlı ONNX modelleri içindir. Dosya yoksa uygulama
+yerleşik OpenCV (Haar / geometri / optik akış) yöntemleriyle çalışır.
+
+  emotion-ferplus-8.onnx              -> Duygu analizi derin öğrenme modu
+  movenet_singlepose_lightning.onnx   -> 17 eklem noktalı vücut duruşu modu
+
+Dosyayı buraya koyup projeyi yeniden derleyin.
+Eğitilen LBPH modeli ise çalışma klasöründeki (bin/...) Models/ içine yazılır.
