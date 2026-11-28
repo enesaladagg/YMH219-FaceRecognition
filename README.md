@@ -140,7 +140,7 @@ MainForm   Yalnızca arayüz olayları
   konumudur). Ayakta veya çömelirken kameranın sizi görmesi gerekir. Eğitimsiz modda sonuçlar kabadır.
 - Mesafe, kameranın yatay görüş açısı 60° varsayılarak hesaplanır; kalibrasyon yapılmamıştır.
 - Jest eşikleri sabittir; arka planda hareket varsa yanlış algılama olabilir.
-- ONNX modları model dosyaları olmadan geliştirildi ve henüz gerçek modellerle denenmedi.
+- FER+ modelinin yüklenip çalıştığı doğrulandı (doğruluğu ölçülmedi). MoveNet modu gerçek modelle denenmedi.
 
 ---
 
