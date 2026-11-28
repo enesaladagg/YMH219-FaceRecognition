@@ -13,7 +13,16 @@ namespace YMH219FaceRecognition.Services;
 /// </summary>
 public sealed class VisionEngine : IDisposable
 {
-    public const int SamplesPerSession = 30;
+    public const int SamplesPerSession = 50;
+    private const int SamplesPerPrompt = 10;
+    private static readonly TimeSpan PromptPause = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>Farklı poz ve ifadeler toplanırsa tanıma daha kararlı olur.</summary>
+    private static readonly string[] Prompts =
+    {
+        "Düz bakın", "Başınızı hafif SAĞA çevirin", "Başınızı hafif SOLA çevirin",
+        "Hafif yukarı ve aşağı bakın", "Gülümseyin, ağzınızı açın"
+    };
     private static readonly TimeSpan SampleInterval = TimeSpan.FromMilliseconds(250);
 
     private readonly object _lock = new();
@@ -163,6 +172,8 @@ public sealed class VisionEngine : IDisposable
         }
     }
 
+    private string CurrentPrompt => Prompts[Math.Min(_collected / SamplesPerPrompt, Prompts.Length - 1)];
+
     public void StopCollection()
     {
         lock (_lock)
@@ -198,7 +209,7 @@ public sealed class VisionEngine : IDisposable
             context.ProcessingMs = stopwatch.Elapsed.TotalMilliseconds;
 
             if (_collectName is not null) CollectSample(context);
-            if (_collectName is not null) context.Banner = CollectionStatus;
+            if (_collectName is not null) context.Banner = isLive ? $"{CurrentPrompt}  ({_collected}/{SamplesPerSession})" : CollectionStatus;
             if (_recordLabel is not null) RecordPosture(context);
 
             FaceAnalysisResult? selected =
@@ -274,7 +285,7 @@ public sealed class VisionEngine : IDisposable
         if (context.IsLive && context.Timestamp - _lastSampleTime < SampleInterval) return;
 
         FaceAnalysisResult? face =
-            context.Faces.Count == 1 ? context.Faces[0] :
+            context.Faces.Count == 1 && !context.Faces[0].IsCoasting ? context.Faces[0] :
             context.IsLive ? null : context.Faces.FirstOrDefault(f => f.TrackId == SelectedTrackId);
 
         if (face is null)
@@ -294,7 +305,8 @@ public sealed class VisionEngine : IDisposable
                 using Mat crop = FacePreprocessor.Crop(context.Gray, face.Box);
                 int total = Dataset.SaveSample(_collectName!, crop);
                 _collected++;
-                _lastSampleTime = context.Timestamp;
+                // Yeni yönergeye geçerken pozisyon almak için kısa bir ara verilir.
+                _lastSampleTime = _collected % SamplesPerPrompt == 0 ? context.Timestamp + PromptPause : context.Timestamp;
                 CollectionStatus = $"'{_collectName}': {_collected}/{SamplesPerSession} örnek (toplam {total}).";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

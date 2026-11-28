@@ -4,11 +4,23 @@ using YMH219FaceRecognition.Services;
 
 namespace YMH219FaceRecognition.Steps;
 
-/// <summary>Modül 2: CLAHE + LBPH ile kimlik tanıma ve canlı eşik kalibrasyonu.</summary>
-public sealed class LbphRecognitionStep : FaceProcessorStepBase
+/// <summary>
+/// Modül 2: CLAHE + LBPH ile kimlik tanıma ve canlı eşik kalibrasyonu. Canlı akışta
+/// karar son karelerin oylamasıdır; ağız açmak gibi anlık değişimler kimliği değiştirmez.
+/// </summary>
+public sealed class LbphRecognitionStep : FaceProcessorStepBase, IResettableStep
 {
     private const double ZeroConfidenceDistance = 150;
+    private const int WindowSize = 15;
+
+    private sealed class State
+    {
+        public readonly Queue<(string Name, double Distance)> Recent = new();
+        public string? Current;
+    }
+
     private readonly FaceModelService _model;
+    private readonly TrackStateStore<State> _states = new();
 
     public LbphRecognitionStep(FaceModelService model) => _model = model;
 
@@ -27,16 +39,47 @@ public sealed class LbphRecognitionStep : FaceProcessorStepBase
 
         foreach (FaceAnalysisResult face in context.Faces)
         {
-            using Mat crop = FacePreprocessor.Crop(context.Gray, face.Box);
-            using Mat normalized = FacePreprocessor.ApplyClahe(crop);
+            State state = _states.Get(face.TrackId, context.Timestamp);
 
-            var prediction = _model.Predict(normalized);
-            if (prediction is null) continue;
-
-            face.Distance = prediction.Value.Distance;
-            face.Confidence = ToConfidence(prediction.Value.Distance);
-            face.IsKnown = prediction.Value.Distance <= Threshold;
-            face.Name = face.IsKnown ? prediction.Value.Name : "Bilinmeyen";
+            // Korunan (bu karede görülmeyen) yüz için yeni tahmin yapılmaz.
+            if (!face.IsCoasting)
+            {
+                using Mat crop = FacePreprocessor.Crop(context.Gray, face.Box);
+                using Mat normalized = FacePreprocessor.ApplyClahe(crop);
+                var prediction = _model.Predict(normalized);
+                if (prediction is not null) state.Recent.Enqueue(prediction.Value);
+                while (state.Recent.Count > (context.IsLive ? WindowSize : 1)) state.Recent.Dequeue();
+            }
+            if (state.Recent.Count > 0) Decide(face, state);
         }
     }
+
+    private void Decide(FaceAnalysisResult face, State state)
+    {
+        // Eşik her karede yeniden uygulanır; kaydırıcı anında etkili olur.
+        var best = state.Recent
+            .Where(p => p.Distance <= Threshold)
+            .GroupBy(p => p.Name)
+            .OrderByDescending(g => g.Count())
+            .FirstOrDefault();
+
+        double share = best is null ? 0 : (double)best.Count() / state.Recent.Count;
+
+        // Histerezis: tanımak için %50, tanınan kişiyi bırakmak için %20'nin altı gerekir.
+        if (share >= 0.5)
+            state.Current = best!.Key;
+        else if (state.Current is not null &&
+                 state.Recent.Count(p => p.Name == state.Current && p.Distance <= Threshold) < state.Recent.Count * 0.2)
+            state.Current = null;
+
+        var own = state.Recent.Where(p => p.Name == state.Current && p.Distance <= Threshold).ToList();
+        double distance = own.Count > 0 ? own.Average(p => p.Distance) : state.Recent.Average(p => p.Distance);
+
+        face.IsKnown = state.Current is not null && own.Count > 0;
+        face.Name = face.IsKnown ? state.Current! : "Bilinmeyen";
+        face.Distance = distance;
+        face.Confidence = ToConfidence(distance);
+    }
+
+    public void Reset() => _states.Clear();
 }

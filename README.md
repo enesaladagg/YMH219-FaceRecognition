@@ -40,7 +40,7 @@ Visual Studio kullanıyorsanız `YMH219-FaceRecognition.sln` dosyasını açıp 
 ### Kullanım
 
 1. **▶ Kamera Başlat** ile canlı akışı açın veya **Görüntü Seç** ile bir fotoğraf yükleyin.
-2. "Kişi adı" alanına gönüllünün adını yazıp **Örnek Topla**'ya basın (kamerada 30 örnek; karede tek kişi olmalı, başınızı hafifçe çevirin).
+2. "Kişi adı" alanına gönüllünün adını yazıp **Örnek Topla**'ya basın (kamerada 50 örnek; karede tek kişi olmalı, ekrandaki "düz bakın / sağa / sola / gülümseyin" yönergelerini izleyin).
 3. İkinci bir kişi için 2. adımı tekrarlayın, ardından **Modeli Eğit**'e basın.
 4. Tanınan yüzler **yeşil**, bilinmeyenler **kırmızı** çerçeve alır. Eşiği kaydırıcıyla ayarlayın.
 5. **CSV Rapor** ile yoklama ve süre istatistiklerini dışa aktarın.
@@ -75,7 +75,7 @@ Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 | # | Modül | Yöntem |
 |---|---|---|
 | 1 | Veri Kalitesi Denetçisi | Laplacian varyansı ve ortalama parlaklık; bulanık / karanlık örnek reddedilir |
-| 2 | LBPH Kimlik Tanıma | CLAHE + `LBPHFaceRecognizer`; TrackBar (40–100) ile en büyük kabul mesafesi |
+| 2 | LBPH Kimlik Tanıma | CLAHE + `LBPHFaceRecognizer`, eğitimde veri çoğaltma, canlıda son karelerin oylaması; TrackBar (40–100) ile eşik |
 | 3 | Canlılık Kontrolü | Göz kırpma (açık → kapalı → açık) izlenir |
 | 4 | Duygu Analizi | `emotion-ferplus-8.onnx` varsa CNN; yoksa gülümseme cascade'i + ağız / göz oranları |
 | 5 | Bakış Yönü ve Baş Açısı | Göz merkezlerinin sapması, `Math.Atan2` ile yatıklık, yön oku |
@@ -127,7 +127,8 @@ MainForm   Yalnızca arayüz olayları
 
 ## Bilinen Sınırlamalar / Geliştirme Notları
 
-- Haar Cascade önden bakan yüzlerde iyi çalışır; yan profil, kuvvetli eğim ve loş ışıkta yüz kaçabilir.
+- Haar Cascade önden bakan yüzlerde iyi çalışır; tam yan profil ve loş ışıkta yüz kaçabilir. Hafif eğik baş
+  için görüntü döndürülerek yeniden aranır, kısa kaçırmalarda son konum 0,6 sn korunur.
 - LBPH güven yüzdesi, mesafeden türetilen bir göstergedir (`(1 − mesafe / 150) × 100`), olasılık değildir.
 - Canlılık kontrolü yalnızca basit bir gösterimdir; video tekrarı ile aldatılabilir, güvenlik amaçlı kullanılamaz.
 - Göz / ağız açıklığı yüz noktaları (landmark) olmadan piksel tabanlı tahmin edilir; gözlük, sakal ve ışık

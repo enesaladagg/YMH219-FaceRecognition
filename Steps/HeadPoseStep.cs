@@ -7,6 +7,7 @@ namespace YMH219FaceRecognition.Steps;
 public sealed class HeadPoseStep : FaceProcessorStepBase
 {
     private const double NeutralEyeHeight = 0.39;
+    private const double NeutralEyeX = 0.31;
 
     public override string StepName => "Bakış Yönü ve Baş Açısı";
 
@@ -14,17 +15,26 @@ public sealed class HeadPoseStep : FaceProcessorStepBase
     {
         foreach (FaceAnalysisResult face in context.Faces)
         {
-            if (face.LeftEye is not Point2f left || face.RightEye is not Point2f right)
+            Rect box = face.Box;
+            double yaw, pitch;
+            if (face.LeftEye is Point2f left && face.RightEye is Point2f right)
+            {
+                face.RollDegrees = Math.Atan2(right.Y - left.Y, right.X - left.X) * 180 / Math.PI;
+                yaw = ((left.X + right.X) / 2 - (box.X + box.Width / 2.0)) / box.Width;
+                pitch = ((left.Y + right.Y) / 2 - box.Y) / box.Height - NeutralEyeHeight;
+            }
+            else if ((face.LeftEye ?? face.RightEye) is Point2f eye)
+            {
+                // Baş yana dönünce çoğu zaman tek göz bulunur: beklenen yerinden sapmasına bakılır.
+                double expected = face.LeftEye is not null ? NeutralEyeX : 1 - NeutralEyeX;
+                yaw = (eye.X - box.X) / box.Width - expected;
+                pitch = (eye.Y - box.Y) / box.Height - NeutralEyeHeight;
+            }
+            else
             {
                 face.GazeDirection = null;
                 continue;
             }
-
-            face.RollDegrees = Math.Atan2(right.Y - left.Y, right.X - left.X) * 180 / Math.PI;
-
-            Rect box = face.Box;
-            double yaw = ((left.X + right.X) / 2 - (box.X + box.Width / 2.0)) / box.Width;
-            double pitch = ((left.Y + right.Y) / 2 - box.Y) / box.Height - NeutralEyeHeight;
 
             // Aynalanmamış fotoğrafta kişinin sağı görüntünün solundadır.
             double subjectYaw = context.IsMirrored ? yaw : -yaw;

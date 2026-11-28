@@ -10,6 +10,8 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
     private readonly CascadeClassifier? _cascade;
     private readonly FaceTracker _tracker = new();
     private readonly FacialFeatureExtractor _features;
+    private readonly Dictionary<int, (Rect Box, DateTime Seen)> _recent = new();
+    private static readonly TimeSpan HoldTime = TimeSpan.FromSeconds(0.6);
 
     public FaceDetectionStep(ICollection<string> warnings)
     {
@@ -34,21 +36,85 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
         int minSize = context.IsLive ? 70 : 40;
         Rect[] boxes = _cascade.DetectMultiScale(equalized, 1.1, 5, HaarDetectionTypes.ScaleImage,
             new OpenCvSharp.Size(minSize, minSize));
-        boxes = boxes.OrderBy(b => b.X).ToArray();
+        // Eğik baş: düz taramada bulunamadıysa görüntü döndürülerek tekrar aranır.
+        if (boxes.Length == 0 && context.IsLive && _recent.Count > 0)
+            boxes = DetectTilted(equalized, minSize);
+
+        boxes = RemoveNested(boxes);
         int[] ids = _tracker.Assign(boxes, context.Timestamp);
 
         for (int i = 0; i < boxes.Length; i++)
         {
-            var face = new FaceAnalysisResult { TrackId = ids[i], Box = boxes[i] };
-            _features.Extract(context.Gray, face, context.Timestamp);
-            context.Faces.Add(face);
+            _recent[ids[i]] = (boxes[i], context.Timestamp);
+            AddFace(context, ids[i], boxes[i], coasting: false);
+        }
+        if (context.IsLive) AddCoastingFaces(context, ids);
+    }
+
+    private void AddFace(FrameContext context, int trackId, Rect box, bool coasting)
+    {
+        var face = new FaceAnalysisResult { TrackId = trackId, Box = box, IsCoasting = coasting };
+        _features.Extract(context.Gray, face, context.Timestamp);
+        context.Faces.Add(face);
+    }
+
+    /// <summary>Bir iki karelik kaçırmalarda yüz kaybolup yeni biri gibi geri gelmesin.</summary>
+    private void AddCoastingFaces(FrameContext context, int[] detected)
+    {
+        foreach (var (id, (box, seen)) in _recent.ToList())
+        {
+            if (context.Timestamp - seen > HoldTime)
+                _recent.Remove(id);
+            else if (!detected.Contains(id) && !context.Faces.Any(f => f.Box.Contains(Center(box))))
+                AddFace(context, id, box, coasting: true);
         }
     }
+
+    /// <summary>Merkezi daha büyük bir yüzün içinde kalan kutular (ör. ağız) sahte algılamadır.</summary>
+    public static Rect[] RemoveNested(Rect[] boxes)
+    {
+        var kept = new List<Rect>();
+        foreach (Rect box in boxes.OrderByDescending(b => b.Width * b.Height))
+        {
+            if (!kept.Any(k => k.Contains(Center(box)))) kept.Add(box);
+        }
+        return kept.OrderBy(b => b.X).ToArray();
+    }
+
+    private Rect[] DetectTilted(Mat gray, int minSize)
+    {
+        var center = new Point2f(gray.Width / 2f, gray.Height / 2f);
+        foreach (double angle in new[] { 25.0, -25.0 })
+        {
+            using Mat rotation = Cv2.GetRotationMatrix2D(center, angle, 1);
+            using var rotated = new Mat();
+            Cv2.WarpAffine(gray, rotated, rotation, gray.Size());
+            Rect[] found = _cascade!.DetectMultiScale(rotated, 1.1, 5, HaarDetectionTypes.ScaleImage,
+                new OpenCvSharp.Size(minSize, minSize));
+            if (found.Length == 0) continue;
+
+            // Bulunan kutunun merkezi özgün görüntü koordinatına geri döndürülür.
+            using var inverse = new Mat();
+            Cv2.InvertAffineTransform(rotation, inverse);
+            var frame = new Rect(0, 0, gray.Width, gray.Height);
+            return found.Select(r =>
+            {
+                double cx = r.X + r.Width / 2.0, cy = r.Y + r.Height / 2.0;
+                double x = inverse.At<double>(0, 0) * cx + inverse.At<double>(0, 1) * cy + inverse.At<double>(0, 2);
+                double y = inverse.At<double>(1, 0) * cx + inverse.At<double>(1, 1) * cy + inverse.At<double>(1, 2);
+                return new Rect((int)(x - r.Width / 2.0), (int)(y - r.Height / 2.0), r.Width, r.Height).Intersect(frame);
+            }).Where(r => r.Width >= minSize / 2 && r.Height >= minSize / 2).ToArray();
+        }
+        return Array.Empty<Rect>();
+    }
+
+    private static OpenCvSharp.Point Center(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
 
     public void Reset()
     {
         _tracker.Clear();
         _features.Reset();
+        _recent.Clear();
     }
 
     public void Dispose()

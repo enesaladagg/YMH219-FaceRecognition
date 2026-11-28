@@ -18,6 +18,8 @@ public sealed class FaceAnalysisResult
 {
     public int TrackId { get; set; }
     public Rect Box { get; set; }
+    /// <summary>Bu karede algılanamadı; son konumu kısa süre korunuyor.</summary>
+    public bool IsCoasting { get; set; }
 
     // Yüz öznitelikleri
     /// <summary>Görüntünün solunda kalan gözün merkezi.</summary>

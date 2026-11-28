@@ -69,8 +69,11 @@ public sealed class FaceModelService : IDisposable
                     using Mat gray = ImageIo.Read(file, ImreadModes.Grayscale);
                     using var resized = new Mat();
                     Cv2.Resize(gray, resized, new OpenCvSharp.Size(FacePreprocessor.SampleSize, FacePreprocessor.SampleSize));
-                    images.Add(FacePreprocessor.ApplyClahe(resized));
-                    ids.Add(id);
+                    foreach (Mat variant in Augment(resized))
+                    {
+                        using (variant) images.Add(FacePreprocessor.ApplyClahe(variant));
+                        ids.Add(id);
+                    }
                 }
             }
 
@@ -82,11 +85,31 @@ public sealed class FaceModelService : IDisposable
             Replace(recognizer, labels);
 
             string note = people.Count < 2 ? " (Ayırt etme gösterimi için en az 2 kişi önerilir.)" : "";
-            return $"Model eğitildi: {people.Count} kişi, {images.Count} örnek.{note}";
+            return $"Model eğitildi: {people.Count} kişi, {images.Count / VariantCount} örnek (çoğaltmayla {images.Count}).{note}";
         }
         finally
         {
             images.ForEach(m => m.Dispose());
+        }
+    }
+
+    private const int VariantCount = 4;
+
+    /// <summary>Veri çoğaltma: özgün, aynalı ve ±8 derece döndürülmüş kopyalar.</summary>
+    private static IEnumerable<Mat> Augment(Mat face)
+    {
+        yield return face.Clone();
+
+        var mirrored = new Mat();
+        Cv2.Flip(face, mirrored, FlipMode.Y);
+        yield return mirrored;
+
+        foreach (double angle in new[] { 8.0, -8.0 })
+        {
+            using Mat rotation = Cv2.GetRotationMatrix2D(new Point2f(face.Width / 2f, face.Height / 2f), angle, 1);
+            var rotated = new Mat();
+            Cv2.WarpAffine(face, rotated, rotation, face.Size(), InterpolationFlags.Linear, BorderTypes.Replicate);
+            yield return rotated;
         }
     }
 
