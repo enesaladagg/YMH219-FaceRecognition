@@ -11,7 +11,7 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
     private const double MaxYawnRatio = 0.65;   // öğrenilen eşiğin üst sınırı
     private static readonly TimeSpan MouthGap = TimeSpan.FromSeconds(0.35);
     private static readonly TimeSpan DrowsyAfter = TimeSpan.FromSeconds(1.5);
-    private static readonly TimeSpan YawnAfter = TimeSpan.FromSeconds(1.0);
+    private static readonly TimeSpan YawnAfter = TimeSpan.FromSeconds(1.5);
 
     private sealed class State
     {
@@ -36,7 +36,18 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
             DateTime now = context.Timestamp;
             State state = _states.Get(face.TrackId, now);
 
-            state.EyesClosedSince = face.EyesClosed ? state.EyesClosedSince ?? now : null;
+            // Bu karede görülmeyen veya profildeki yüzde ölçüm yoktur: sayaçlar ilerletilmez.
+            if (face.IsCoasting || face.ProfileSide != 0)
+            {
+                state.EyesClosedSince = null;
+                face.IsYawning = state.WasYawning;
+                face.FocusScore = Math.Clamp(state.Focus, 0, 100);
+                continue;
+            }
+
+            // Belirgin eğik başta göz bulunamaması "göz kapalı" sayılmaz.
+            bool closed = face.EyesClosed && Math.Abs(face.RollDegrees) <= 20;
+            state.EyesClosedSince = closed ? state.EyesClosedSince ?? now : null;
             // Kişinin kapalı ağız değeri öğrenilir (küçük değerler hemen, büyükler çok yavaş).
             state.ClosedMouth = face.MouthOpenness < state.ClosedMouth
                 ? face.MouthOpenness

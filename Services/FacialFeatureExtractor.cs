@@ -85,12 +85,43 @@ public sealed class FacialFeatureExtractor : IDisposable
         return DarkBlobRatio(upperFace, core, 0.35);
     }
 
-    /// <summary>Alt yüz bölgesindeki ağız boşluğunun yükseklik / genişlik oranı.</summary>
-    private static double MeasureMouth(Mat gray, Rect face)
+    /// <summary>
+    /// Ağız açıklık oranı (boşluğun yüksekliği / genişliği). Yalnızca ten rengine göre belirgin
+    /// koyu, ortada, yeterince büyük ve derli toplu bir leke "açık ağız" sayılır; kapalı dudak
+    /// çizgisi, çene gölgesi veya hafif gölgeler 0 döndürür.
+    /// </summary>
+    public static double MeasureMouth(Mat gray, Rect face)
     {
-        var mouth = new Rect(face.X + face.Width / 4, face.Y + (int)(face.Height * 0.66),
-            face.Width / 2, (int)(face.Height * 0.30));
-        return DarkBlobRatio(gray, mouth, 0.30);
+        var bounds = new Rect(0, 0, gray.Width, gray.Height);
+        Rect mouth = new Rect(face.X + (int)(face.Width * 0.25), face.Y + (int)(face.Height * 0.63),
+            face.Width / 2, (int)(face.Height * 0.33)).Intersect(bounds);
+        Rect skin = new Rect(face.X + face.Width / 4, face.Y + (int)(face.Height * 0.45),
+            face.Width / 2, (int)(face.Height * 0.17)).Intersect(bounds);
+        if (mouth.Width < 8 || mouth.Height < 8 || skin.Width < 4 || skin.Height < 4) return 0;
+
+        using var skinRegion = new Mat(gray, skin);
+        double skinLevel = Cv2.Mean(skinRegion).Val0;
+
+        using var roi = new Mat(gray, mouth);
+        using var blurred = new Mat();
+        Cv2.GaussianBlur(roi, blurred, new OpenCvSharp.Size(5, 5), 0);
+        using var mask = new Mat();
+        Cv2.Threshold(blurred, mask, skinLevel * 0.55, 255, ThresholdTypes.BinaryInv);
+        Cv2.FindContours(mask, out OpenCvSharp.Point[][] contours, out _,
+            RetrievalModes.External, ContourApproximationModes.ApproxSimple);
+        if (contours.Length == 0) return 0;
+
+        OpenCvSharp.Point[] largest = contours.OrderByDescending(c => Cv2.ContourArea(c)).First();
+        Rect blob = Cv2.BoundingRect(largest);
+
+        double centerX = (blob.X + blob.Width / 2.0) / mouth.Width;
+        bool plausible =
+            blob.Width >= mouth.Width * 0.25 &&
+            blob.Height >= face.Height * 0.07 &&
+            centerX is > 0.3 and < 0.7 &&
+            blob.Bottom < mouth.Height - 1 &&                       // alt kenara değen: çene gölgesi / sakal
+            Cv2.ContourArea(largest) >= blob.Width * blob.Height * 0.55; // dağınık leke değil
+        return plausible ? (double)blob.Height / blob.Width : 0;
     }
 
     private static double DarkBlobRatio(Mat image, Rect region, double level)

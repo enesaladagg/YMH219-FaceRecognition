@@ -77,10 +77,10 @@ Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 | 1 | Veri Kalitesi Denetçisi | Laplacian varyansı ve ortalama parlaklık; bulanık / karanlık örnek reddedilir |
 | 2 | LBPH Kimlik Tanıma | CLAHE + `LBPHFaceRecognizer`, eğitimde veri çoğaltma, canlıda son karelerin oylaması; TrackBar (40–100) ile eşik |
 | 3 | Canlılık Kontrolü | Göz kırpma (açık → kapalı → açık) izlenir |
-| 4 | Duygu Analizi | `emotion-ferplus-8.onnx` varsa CNN; yoksa gülümseme cascade'i + ağız / göz oranları |
+| 4 | Duygu Analizi | `emotion-ferplus-8.onnx` varsa CNN (Mutlu, Nötr, Şaşkın, Üzgün, Sinirli, Ciddi); yoksa gülümseme cascade'i + ağız / göz oranları |
 | 5 | Bakış Yönü ve Baş Açısı | Göz merkezlerinin sapması, `Math.Atan2` ile yatıklık, yön oku |
 | 6 | Vücut Duruşu | Kullanıcı örnekleriyle eğitilen k-NN; eğitilmemişse kalibrasyona göre kurallar; yüz kaybolunca üst vücut cascade'i; MoveNet ONNX varsa 17 eklem |
-| 7 | Odak ve Yorgunluk | 1,5 sn kapalı göz → uyuklama; açık ağız → esneme; odak skoru |
+| 7 | Odak ve Yorgunluk | 1,5 sn kapalı göz → uyuklama; ağız boşluğu 1,5 sn belirgin açık → esneme; odak skoru |
 | 8 | Mesafe Ölçer | İğne deliği modeli `D = (W × f) / P`, W = 6,3 cm |
 | 9 | El ve Kafa Jestleri | Farneback optik akışı; el sallama → anlık kayıt, baş sallama → Evet / Hayır (varsayılan kapalı) |
 | 10 | Müfettiş ve Gizlilik Kalkanı | Ham / CLAHE / LBP önizlemeleri; tanınmayan yüzlere Gaussian Blur |

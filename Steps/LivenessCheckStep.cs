@@ -37,7 +37,13 @@ public sealed class LivenessCheckStep : FaceProcessorStepBase, IResettableStep
             State state = _states.Get(face.TrackId, now);
             state.FirstSeen ??= now;
 
-            if (face.EyesClosed)
+            // Görülmeyen / profildeki yüzün ölçümü sahte göz kırpma üretmesin.
+            if (face.IsCoasting || face.ProfileSide != 0)
+            {
+                state.ClosedSince = null;
+                state.SawOpenEyes = false;
+            }
+            else if (face.EyesClosed)
             {
                 if (state.SawOpenEyes) state.ClosedSince ??= now;
             }
