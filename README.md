@@ -144,4 +144,4 @@ MainForm   Yalnızca arayüz olayları
 
 ---
 
-**Ders:** YMH 219 – Nesne Tabanlı Programlama  ·  **Geliştirici:** Enes ALADAĞ – Öğrenci No: 250541128
+**Ders:** YMH 219 – Nesne Tabanlı Programlama  ·  **Öğrenci:** Enes ALADAĞ  ·  **Öğrenci No:** 250541128
