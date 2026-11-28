@@ -11,6 +11,9 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
     private readonly CascadeClassifier? _profileCascade;
     private readonly Dictionary<Rect, int> _profileSides = new();
     private double _tiltAngle;
+    private double _lastTiltAngle = 25;
+    private DateTime _nextTiltSearch;
+    private static readonly double[] TiltAngles = { 25, -25, 50, -50, 90, -90 };
     private readonly FaceTracker _tracker = new();
     private readonly FacialFeatureExtractor _features;
     private readonly Dictionary<int, (Rect Box, DateTime Seen)> _recent = new();
@@ -43,8 +46,12 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
         _tiltAngle = 0;
 
         // Eğik baş: düz taramada bulunamadıysa görüntü döndürülerek tekrar aranır.
-        if (boxes.Length == 0 && context.IsLive && _recent.Count > 0)
+        if (boxes.Length == 0 && context.IsLive && context.Timestamp >= _nextTiltSearch)
+        {
             boxes = DetectTilted(equalized, minSize);
+            // Bulunamadıysa pahalı döndürmeli arama saniyede en fazla üç kez denenir.
+            _nextTiltSearch = boxes.Length > 0 ? context.Timestamp : context.Timestamp + TimeSpan.FromMilliseconds(330);
+        }
 
         boxes = AddProfiles(equalized, RemoveNested(boxes), minSize, context.IsLive);
         int[] ids = _tracker.Assign(boxes, context.Timestamp);
@@ -125,7 +132,8 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
     private Rect[] DetectTilted(Mat gray, int minSize)
     {
         var center = new Point2f(gray.Width / 2f, gray.Height / 2f);
-        foreach (double angle in new[] { 25.0, -25.0 })
+        // Son başarılı açı önce denenir (yatan veya başını eğen kişi takipte kalır).
+        foreach (double angle in TiltAngles.OrderByDescending(a => a == _lastTiltAngle))
         {
             using Mat rotation = Cv2.GetRotationMatrix2D(center, angle, 1);
             using var rotated = new Mat();
@@ -134,6 +142,7 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
                 new OpenCvSharp.Size(minSize, minSize));
             if (found.Length == 0) continue;
             _tiltAngle = angle;
+            _lastTiltAngle = angle;
 
             // Bulunan kutunun merkezi özgün görüntü koordinatına geri döndürülür.
             using var inverse = new Mat();
@@ -165,6 +174,7 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
         _features.Reset();
         _recent.Clear();
         _profileSides.Clear();
+        _nextTiltSearch = default;
     }
 
     public void Dispose()
