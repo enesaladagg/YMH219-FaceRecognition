@@ -39,6 +39,9 @@ public sealed class FrameContext : IDisposable
     /// <summary>Algılanan baş / el jesti (yalnızca algılandığı karelerde dolu).</summary>
     public string? Gesture { get; set; }
 
+    /// <summary>Görüntünün ortasında gösterilecek eğitim yönlendirmesi.</summary>
+    public string? Banner { get; set; }
+
     /// <summary>El sallama jesti anlık kayıt istediğinde true olur.</summary>
     public bool SnapshotRequested { get; set; }
 

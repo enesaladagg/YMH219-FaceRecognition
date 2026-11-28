@@ -18,13 +18,21 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)
     };
 
+    private const int CalibrationLength = 20;
+
+    private readonly PostureClassifier _classifier;
+    private readonly Queue<string> _history = new();
     private Net? _net;
-    private double? _baseCenterY;
+    private double _baseCenterY;
+    private double _lastCenterY = 0.5;
+    private double _lastShift;
+    private DateTime _lastSeen;
     private double _baseHeight;
     private int _calibrationFrames;
 
-    public BodyPostureStep(ICollection<string> warnings)
+    public BodyPostureStep(PostureClassifier classifier, ICollection<string> warnings)
     {
+        _classifier = classifier;
         _net = OnnxModelLoader.TryLoad(AppPaths.PoseOnnx, warnings);
     }
 
@@ -54,7 +62,9 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
     /// <summary>Kullanıcının şu anki oturuşunu "dik" referansı olarak yeniden öğrenir.</summary>
     public void Reset()
     {
-        _baseCenterY = null;
+        _baseCenterY = 0;
+        _lastSeen = default;
+        _history.Clear();
         _baseHeight = 0;
         _calibrationFrames = 0;
     }
@@ -62,42 +72,84 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
     private BodyPostureResult? EstimateWithGeometry(FrameContext context)
     {
         FaceAnalysisResult? face = context.PrimaryFace;
-        if (face is null) return null;
+        if (face is not null) Calibrate(context, face);
 
+        // 1) Kullanıcı kendi örnekleriyle eğittiyse karar sınıflandırıcınındır.
+        string? label = null;
+        string source = "Eğitilmiş";
+        if (context.IsLive && _classifier.IsTrained)
+            label = _classifier.Classify(PostureClassifier.Extract(context.Gray, face));
+
+        // 2) Aksi hâlde dik oturuş referansına göre kurallar.
+        if (label is null)
+        {
+            source = "Geometrik";
+            label = face is null ? ClassifyLostFace(context) : ClassifyByRules(context, face);
+        }
+        if (label is null) return null;
+        if (context.IsLive) label = Smooth(label);
+
+        var result = new BodyPostureResult { Label = label, Source = source };
+        if (face is not null) AddEstimatedSkeleton(result, face.Box, context.Frame.Width, context.Frame.Height);
+        return result;
+    }
+
+    /// <summary>Canlı akışın ilk kareleri dik oturuş referansı sayılır.</summary>
+    private void Calibrate(FrameContext context, FaceAnalysisResult face)
+    {
+        if (!context.IsLive || _calibrationFrames >= CalibrationLength) return;
+
+        double centerY = (face.Box.Y + face.Box.Height / 2.0) / context.Frame.Height;
+        double faceRatio = (double)face.Box.Height / context.Frame.Height;
+        _calibrationFrames++;
+        _baseCenterY += (centerY - _baseCenterY) / _calibrationFrames;
+        _baseHeight += (faceRatio - _baseHeight) / _calibrationFrames;
+    }
+
+    private string ClassifyByRules(FrameContext context, FaceAnalysisResult face)
+    {
         Rect box = face.Box;
-        double width = context.Frame.Width, height = context.Frame.Height;
-        double centerY = (box.Y + box.Height / 2.0) / height;
-        double faceRatio = box.Height / height;
+        double centerY = (box.Y + box.Height / 2.0) / context.Frame.Height;
+        double faceRatio = (double)box.Height / context.Frame.Height;
         double roll = Math.Abs(face.RollDegrees);
 
-        // Canlı akışın ilk kareleri dik duruş referansı sayılır.
-        if (context.IsLive && _calibrationFrames < 20)
+        // Referansa göre kaç "yüz boyu" aşağı (+) veya yukarı (-) gidildiği.
+        bool calibrated = context.IsLive && _calibrationFrames >= CalibrationLength;
+        double shift = calibrated ? (centerY - _baseCenterY) / _baseHeight : 0;
+        _lastCenterY = centerY;
+        _lastShift = shift;
+        _lastSeen = context.Timestamp;
+
+        if (roll > 35) return BodyPostureResult.Lying;
+        if (calibrated)
         {
-            _calibrationFrames++;
-            _baseCenterY = _baseCenterY is null ? centerY : (_baseCenterY * (_calibrationFrames - 1) + centerY) / _calibrationFrames;
-            _baseHeight = (_baseHeight * (_calibrationFrames - 1) + faceRatio) / _calibrationFrames;
+            if (shift < -0.55) return BodyPostureResult.Standing;
+            if (shift > 1.4) return BodyPostureResult.Crouching;
+            if (shift > 0.35 || faceRatio > _baseHeight * 1.2 || roll > 15) return BodyPostureResult.Slouching;
+            return BodyPostureResult.Sitting;
         }
 
-        bool dropped = _baseCenterY is double baseY && centerY - baseY > _baseHeight * 0.35;
-        bool leaning = _baseHeight > 0 && faceRatio > _baseHeight * 1.22;
+        // Referans yoksa (fotoğraf veya ilk saniyeler) görüntüdeki konuma bakılır.
+        if (centerY > 0.72) return BodyPostureResult.Crouching;
+        if (faceRatio < 0.16 && centerY < 0.38) return BodyPostureResult.Standing;
+        return roll > 15 ? BodyPostureResult.Slouching : BodyPostureResult.Sitting;
+    }
 
-        string label;
-        if (roll > 35 || box.Width > box.Height * 1.4)
-            label = BodyPostureResult.Lying;
-        else if (centerY > 0.72)
-            label = faceRatio < 0.2 ? BodyPostureResult.Crouching : BodyPostureResult.Slouching;
-        else if (faceRatio < 0.16)
-            label = centerY < 0.38 ? BodyPostureResult.Standing
-                  : centerY > 0.55 ? BodyPostureResult.Crouching
-                  : BodyPostureResult.Sitting;
-        else if (dropped || leaning || roll > 15)
-            label = BodyPostureResult.Slouching;
-        else
-            label = BodyPostureResult.Sitting;
+    /// <summary>Yüz kadrajdan çıktıysa en son nereye gittiğine bakılır.</summary>
+    private string? ClassifyLostFace(FrameContext context)
+    {
+        if (!context.IsLive || context.Timestamp - _lastSeen > TimeSpan.FromSeconds(8)) return null;
+        if (_lastShift < -0.25 || _lastCenterY < 0.25) return BodyPostureResult.Standing;
+        if (_lastShift > 0.25 || _lastCenterY > 0.65) return BodyPostureResult.Slouching;
+        return null;
+    }
 
-        var result = new BodyPostureResult { Label = label };
-        AddEstimatedSkeleton(result, box, context.Frame.Width, context.Frame.Height);
-        return result;
+    /// <summary>Son karelerin çoğunluğu alınarak etiket titremesi önlenir.</summary>
+    private string Smooth(string label)
+    {
+        _history.Enqueue(label);
+        while (_history.Count > 8) _history.Dequeue();
+        return _history.GroupBy(l => l).OrderByDescending(g => g.Count()).First().Key;
     }
 
     /// <summary>Yüz kutusundan insan vücut oranlarıyla yaklaşık üst vücut iskeleti üretir.</summary>

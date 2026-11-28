@@ -30,6 +30,7 @@ public static class OverlayRenderer
         foreach (FaceAnalysisResult face in context.Faces)
             DrawFace(g, font, face, unit, face.TrackId == selectedTrackId);
         DrawHeader(g, font, context, unit);
+        if (context.Banner is not null) DrawBanner(g, context.Banner, bitmap.Width, bitmap.Height, unit);
         return bitmap;
     }
 
@@ -55,7 +56,8 @@ public static class OverlayRenderer
 
         if (face.GazeDirection is not null) DrawGazeArrow(g, face, unit);
 
-        float y = box.Bottom + 2;
+        // Etiketler görüntünün altından taşmasın.
+        float y = Math.Max(0, Math.Min(box.Bottom + 2, g.VisibleClipBounds.Height - 8 * (font.Height + 1)));
         void Line(string text, Color textColor)
         {
             DrawLabel(g, font, text, box.Left, y, textColor);
@@ -107,6 +109,16 @@ public static class OverlayRenderer
         Line($"Yüz sayısı: {context.Faces.Count}", Color.White);
         if (context.Posture is not null) Line($"Duruş: {context.Posture.Label} ({context.Posture.Source})", Info);
         if (context.Gesture is not null) Line(context.Gesture, Warning);
+    }
+
+    private static void DrawBanner(Graphics g, string text, int width, int height, float unit)
+    {
+        using var font = new Font("Segoe UI", 20 * unit, FontStyle.Bold, GraphicsUnit.Pixel);
+        SizeF size = g.MeasureString(text, font, width);
+        var area = new RectangleF((width - size.Width) / 2, height - size.Height - 14 * unit, size.Width, size.Height);
+        using var background = new SolidBrush(Color.FromArgb(215, 41, 98, 255));
+        g.FillRectangle(background, RectangleF.Inflate(area, 8 * unit, 6 * unit));
+        g.DrawString(text, font, Brushes.White, area);
     }
 
     private static void DrawLabel(Graphics g, Font font, string text, float x, float y, Color color)

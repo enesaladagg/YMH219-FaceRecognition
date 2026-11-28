@@ -11,6 +11,7 @@ CapturedFaces/
 Reports/
 Models/*.yml
 Models/labels.json
+Models/posture_samples.json
 
 # Büyük derin öğrenme modelleri
 Models/*.onnx
