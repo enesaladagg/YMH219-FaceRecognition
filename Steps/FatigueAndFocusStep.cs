@@ -8,6 +8,7 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
 {
     private const double MinYawnRatio = 0.42;   // bundan küçük açıklık esneme sayılmaz
     private const double YawnOverClosed = 2.0;  // kapalı ağız değerinin kaç katı
+    private const double MaxYawnRatio = 0.65;   // öğrenilen eşiğin üst sınırı
     private static readonly TimeSpan MouthGap = TimeSpan.FromSeconds(0.35);
     private static readonly TimeSpan DrowsyAfter = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan YawnAfter = TimeSpan.FromSeconds(1.0);
@@ -42,7 +43,7 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
                 : state.ClosedMouth * 0.995 + face.MouthOpenness * 0.005;
 
             // Bir iki karelik ölçüm kopması süreyi sıfırlamaz.
-            if (face.MouthOpenness > Math.Max(MinYawnRatio, state.ClosedMouth * YawnOverClosed))
+            if (face.MouthOpenness > Math.Clamp(state.ClosedMouth * YawnOverClosed, MinYawnRatio, MaxYawnRatio))
             {
                 state.MouthOpenSince ??= now;
                 state.MouthLastOpen = now;
