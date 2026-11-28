@@ -13,7 +13,11 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
     private const string Surprised = "Şaşkın";
     private const string Serious = "Ciddi/Odaklı";
     private const string Sad = "Üzgün";
-    private static readonly string[] Labels = { Happy, Neutral, Surprised, Serious, Sad };
+    private const string Angry = "Sinirli";
+
+    // FER+ "nötr"e yatkındır; zayıf kalan üzgün / sinirli ifadeler görünsün diye ağırlıklandırılır.
+    private const double SubtleGain = 1.6;
+    private static readonly string[] Labels = { Happy, Neutral, Surprised, Serious, Sad, Angry };
     private const double SwitchMargin = 12;
     private static readonly TimeSpan SwitchDelay = TimeSpan.FromSeconds(0.6);
 
@@ -112,7 +116,11 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
         var p = new double[8];
         for (int i = 0; i < 8; i++) p[i] = Math.Exp(output.At<float>(0, i));
         double sum = p.Sum();
-        return new[] { p[1] / sum, p[0] / sum, p[2] / sum, (p[4] + p[5] + p[6] + p[7]) / sum, p[3] / sum };
+        return new[]
+        {
+            p[1] / sum, p[0] / sum, p[2] / sum, (p[5] + p[6] + p[7]) / sum,
+            p[3] / sum * SubtleGain, p[4] / sum * SubtleGain
+        };
     }
 
     private double[] PredictWithGeometry(Mat gray, FaceAnalysisResult face)

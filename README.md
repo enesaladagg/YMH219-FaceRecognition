@@ -88,7 +88,7 @@ Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 
 ### İsteğe bağlı ONNX modelleri
 
-"Üzgün" duygusu yalnızca FER+ modeli eklendiğinde hesaplanır. Resmi kaynak: [onnx/models, Emotion FER+](https://github.com/onnx/models/tree/main/validated/vision/body_analysis/emotion_ferplus) (yaklaşık 33 MB).
+"Üzgün" ve "Sinirli" duyguları yalnızca FER+ modeli eklendiğinde hesaplanır. Resmi kaynak: [onnx/models, Emotion FER+](https://github.com/onnx/models/tree/main/validated/vision/body_analysis/emotion_ferplus) (yaklaşık 33 MB).
 
 `emotion-ferplus-8.onnx` ve `movenet_singlepose_lightning.onnx` dosyaları projenin `Models/` klasörüne
 konup yeniden derlenirse derin öğrenme moduna geçilir. Dosyalar depoya dahil değildir. Model

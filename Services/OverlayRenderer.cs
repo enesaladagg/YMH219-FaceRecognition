@@ -86,7 +86,7 @@ public static class OverlayRenderer
             }, face.Liveness == LivenessState.Verified ? Known : Warning)
         };
 
-        foreach (string emotion in new[] { "Mutlu", "Nötr", "Şaşkın", "Üzgün", "Ciddi/Odaklı" })
+        foreach (string emotion in new[] { "Mutlu", "Nötr", "Şaşkın", "Üzgün", "Sinirli", "Ciddi/Odaklı" })
         {
             // Yüzdeler 5'lik adımlarla yazılır; son hane sürekli oynamaz.
             string value = face.EmotionScores.TryGetValue(emotion, out double score)
@@ -99,6 +99,7 @@ public static class OverlayRenderer
             face.DistanceNote == "İdeal" ? Known : Warning));
         rows.Add(("Odak", face.FocusScore is double focus ? $"%{Math.Round(focus / 5) * 5:F0}" : "-",
             face.FocusScore >= 60 ? Known : Warning));
+        rows.Add(("Ağız", $"{Math.Round(face.MouthOpenness * 20) / 20:F2}", face.IsYawning ? Warning : Color.White));
         rows.Add(("Uyarı", face.IsDrowsy ? "Uyuklama Uyarısı" : face.IsYawning ? "Esneme Algılandı" : "-",
             face.IsDrowsy ? Unknown : Warning));
 
@@ -150,6 +151,8 @@ public static class OverlayRenderer
         }
 
         Line($"Yüz sayısı: {context.Faces.Count}", Color.White);
+        if (context.Faces.Any(f => f.IsYawning)) Line("Esneme Algılandı", Warning);
+        if (context.Faces.Any(f => f.IsDrowsy)) Line("Uyuklama Uyarısı", Unknown);
         if (context.Posture is not null) Line($"Duruş: {context.Posture.Label} ({context.Posture.Source})", Info);
         if (!string.IsNullOrEmpty(context.Posture?.Detail)) Line(context.Posture.Detail, Color.Silver);
         if (context.Gesture is not null) Line(context.Gesture, Warning);

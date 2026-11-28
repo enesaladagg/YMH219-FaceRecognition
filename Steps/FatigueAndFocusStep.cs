@@ -6,7 +6,9 @@ namespace YMH219FaceRecognition.Steps;
 /// <summary>Modül 7: Uyuklama (1,5 sn göz kapalı), esneme ve odak skoru.</summary>
 public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
 {
-    private const double YawnMouthRatio = 0.55;
+    private const double MinYawnRatio = 0.42;   // bundan küçük açıklık esneme sayılmaz
+    private const double YawnOverClosed = 2.0;  // kapalı ağız değerinin kaç katı
+    private static readonly TimeSpan MouthGap = TimeSpan.FromSeconds(0.35);
     private static readonly TimeSpan DrowsyAfter = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan YawnAfter = TimeSpan.FromSeconds(1.0);
 
@@ -14,6 +16,9 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
     {
         public DateTime? EyesClosedSince;
         public DateTime? MouthOpenSince;
+        public DateTime MouthLastOpen;
+        public double ClosedMouth = double.MaxValue;
+        public bool WasYawning;
         public double Focus = 100;
     }
 
@@ -31,10 +36,26 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
             State state = _states.Get(face.TrackId, now);
 
             state.EyesClosedSince = face.EyesClosed ? state.EyesClosedSince ?? now : null;
-            state.MouthOpenSince = face.MouthOpenness > YawnMouthRatio ? state.MouthOpenSince ?? now : null;
+            // Kişinin kapalı ağız değeri öğrenilir (küçük değerler hemen, büyükler çok yavaş).
+            state.ClosedMouth = face.MouthOpenness < state.ClosedMouth
+                ? face.MouthOpenness
+                : state.ClosedMouth * 0.995 + face.MouthOpenness * 0.005;
+
+            // Bir iki karelik ölçüm kopması süreyi sıfırlamaz.
+            if (face.MouthOpenness > Math.Max(MinYawnRatio, state.ClosedMouth * YawnOverClosed))
+            {
+                state.MouthOpenSince ??= now;
+                state.MouthLastOpen = now;
+            }
+            else if (now - state.MouthLastOpen > MouthGap)
+            {
+                state.MouthOpenSince = null;
+            }
 
             face.IsDrowsy = state.EyesClosedSince is DateTime eyes && now - eyes >= DrowsyAfter;
             face.IsYawning = state.MouthOpenSince is DateTime mouth && now - mouth >= YawnAfter;
+            if (face.IsYawning && !state.WasYawning) context.Messages.Add("Esneme Algılandı");
+            state.WasYawning = face.IsYawning;
 
             double target = 100;
             if (face.GazeDirection is not null && face.GazeDirection != "Düz Bakıyor") target -= 30;
