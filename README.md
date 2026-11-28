@@ -127,9 +127,9 @@ MainForm   Yalnızca arayüz olayları
 
 ## Bilinen Sınırlamalar / Geliştirme Notları
 
-- Haar Cascade önden bakan yüzlerde iyi çalışır; yan profil ayrı cascade ile bulunur ancak profilde kimlik, duygu ve göz ölçümü yapılmaz; loş
-  ışıkta yüz kaçabilir. Hafif eğik baş
-  için görüntü döndürülerek yeniden aranır, kısa kaçırmalarda son konum 0,6 sn korunur.
+- Haar Cascade en iyi önden bakan yüzlerde çalışır. Yan profil ayrı bir cascade ile bulunur, ancak profilde
+  kimlik, duygu ve göz ölçümü yenilenmez. Loş ışıkta yüz kaçabilir. Hafif eğik baş için görüntü döndürülerek
+  yeniden aranır, kısa kaçırmalarda son konum 0,6 sn korunur.
 - LBPH güven yüzdesi, mesafeden türetilen bir göstergedir (`(1 − mesafe / 150) × 100`), olasılık değildir.
 - Canlılık kontrolü yalnızca basit bir gösterimdir; video tekrarı ile aldatılabilir, güvenlik amaçlı kullanılamaz.
 - Göz / ağız açıklığı yüz noktaları (landmark) olmadan piksel tabanlı tahmin edilir; gözlük, sakal ve ışık
