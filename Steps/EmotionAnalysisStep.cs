@@ -12,7 +12,8 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
     private const string Neutral = "Nötr";
     private const string Surprised = "Şaşkın";
     private const string Serious = "Ciddi/Odaklı";
-    private static readonly string[] Labels = { Happy, Neutral, Surprised, Serious };
+    private const string Sad = "Üzgün";
+    private static readonly string[] Labels = { Happy, Neutral, Surprised, Serious, Sad };
     private const double SwitchMargin = 12;
     private static readonly TimeSpan SwitchDelay = TimeSpan.FromSeconds(0.6);
 
@@ -58,16 +59,17 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
                 }
             }
             scores ??= PredictWithGeometry(context.Gray, face);
+            State state = _states.Get(face.TrackId, context.Timestamp);
+            if (state.Smoothed is not null && state.Smoothed.Length != scores.Length) state.Smoothed = null;
 
             // Titremeyi azaltmak için üstel yumuşatma.
-            State state = _states.Get(face.TrackId, context.Timestamp);
             state.Smoothed = state.Smoothed is null
                 ? scores
                 : face.IsCoasting ? state.Smoothed
                 : state.Smoothed.Zip(scores, (old, now) => old * 0.85 + now * 0.15).ToArray();
 
             double total = state.Smoothed.Sum();
-            for (int i = 0; i < Labels.Length; i++)
+            for (int i = 0; i < state.Smoothed.Length; i++)
                 face.EmotionScores[Labels[i]] = state.Smoothed[i] / total * 100;
             face.Emotion = Stabilize(state, face.EmotionScores, context.Timestamp);
         }
@@ -110,7 +112,7 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
         var p = new double[8];
         for (int i = 0; i < 8; i++) p[i] = Math.Exp(output.At<float>(0, i));
         double sum = p.Sum();
-        return new[] { p[1] / sum, p[0] / sum, p[2] / sum, (p[3] + p[4] + p[5] + p[6] + p[7]) / sum };
+        return new[] { p[1] / sum, p[0] / sum, p[2] / sum, (p[4] + p[5] + p[6] + p[7]) / sum, p[3] / sum };
     }
 
     private double[] PredictWithGeometry(Mat gray, FaceAnalysisResult face)
@@ -120,6 +122,7 @@ public sealed class EmotionAnalysisStep : FaceProcessorStepBase, IResettableStep
         double serious = (face.EyesClosed ? 0.2 : 0.35) * (1 - smile) * (1 - surprised);
         if (face.MouthOpenness < 0.15) serious += 0.15 * (1 - smile);
         double neutral = Math.Max(0.05, 0.6 * (1 - smile) * (1 - surprised));
+        // Üzüntü, yüz noktaları olmadan güvenilir ölçülemez; yalnız ONNX modeliyle verilir.
         return new[] { smile + 0.02, neutral, surprised + 0.02, serious + 0.02 };
     }
 

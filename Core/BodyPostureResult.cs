@@ -18,6 +18,9 @@ public sealed class BodyPostureResult
     /// <summary>"MoveNet (ONNX)" veya "Geometrik".</summary>
     public string Source { get; set; } = "Geometrik";
 
+    /// <summary>Kararın dayandığı ölçümler (eşikleri anlamak için ekranda gösterilir).</summary>
+    public string Detail { get; set; } = "";
+
     public List<Point> Joints { get; } = new();
     public List<(Point From, Point To)> Bones { get; } = new();
 }

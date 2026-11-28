@@ -10,6 +10,7 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
     private readonly CascadeClassifier? _cascade;
     private readonly CascadeClassifier? _profileCascade;
     private readonly Dictionary<Rect, int> _profileSides = new();
+    private double _tiltAngle;
     private readonly FaceTracker _tracker = new();
     private readonly FacialFeatureExtractor _features;
     private readonly Dictionary<int, (Rect Box, DateTime Seen)> _recent = new();
@@ -39,6 +40,8 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
         int minSize = context.IsLive ? 70 : 40;
         Rect[] boxes = _cascade.DetectMultiScale(equalized, 1.1, 5, HaarDetectionTypes.ScaleImage,
             new OpenCvSharp.Size(minSize, minSize));
+        _tiltAngle = 0;
+
         // Eğik baş: düz taramada bulunamadıysa görüntü döndürülerek tekrar aranır.
         if (boxes.Length == 0 && context.IsLive && _recent.Count > 0)
             boxes = DetectTilted(equalized, minSize);
@@ -60,6 +63,7 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
     {
         var face = new FaceAnalysisResult { TrackId = trackId, Box = box, IsCoasting = coasting };
         face.ProfileSide = _profileSides.GetValueOrDefault(box);
+        if (!coasting) face.RollDegrees = _tiltAngle; // gözler bulunursa HeadPose günceller
         // Profilde göz / ağız ölçümü güvenilir değildir.
         if (face.ProfileSide == 0) _features.Extract(context.Gray, face, context.Timestamp);
         context.Faces.Add(face);
@@ -129,6 +133,7 @@ public sealed class FaceDetectionStep : FaceProcessorStepBase, IResettableStep, 
             Rect[] found = _cascade!.DetectMultiScale(rotated, 1.1, 5, HaarDetectionTypes.ScaleImage,
                 new OpenCvSharp.Size(minSize, minSize));
             if (found.Length == 0) continue;
+            _tiltAngle = angle;
 
             // Bulunan kutunun merkezi özgün görüntü koordinatına geri döndürülür.
             using var inverse = new Mat();

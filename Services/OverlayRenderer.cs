@@ -86,7 +86,7 @@ public static class OverlayRenderer
             }, face.Liveness == LivenessState.Verified ? Known : Warning)
         };
 
-        foreach (string emotion in new[] { "Mutlu", "Nötr", "Şaşkın", "Ciddi/Odaklı" })
+        foreach (string emotion in new[] { "Mutlu", "Nötr", "Şaşkın", "Üzgün", "Ciddi/Odaklı" })
         {
             // Yüzdeler 5'lik adımlarla yazılır; son hane sürekli oynamaz.
             string value = face.EmotionScores.TryGetValue(emotion, out double score)
@@ -151,6 +151,7 @@ public static class OverlayRenderer
 
         Line($"Yüz sayısı: {context.Faces.Count}", Color.White);
         if (context.Posture is not null) Line($"Duruş: {context.Posture.Label} ({context.Posture.Source})", Info);
+        if (!string.IsNullOrEmpty(context.Posture?.Detail)) Line(context.Posture.Detail, Color.Silver);
         if (context.Gesture is not null) Line(context.Gesture, Warning);
     }
 

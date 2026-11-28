@@ -18,7 +18,16 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         (5, 11), (6, 12), (11, 12), (11, 13), (13, 15), (12, 14), (14, 16)
     };
 
-    private const int CalibrationLength = 20;
+    private const int CalibrationLength = 30;
+
+    // Dik oturuş referansından sapma eşikleri (yüz boyu / yüz genişliği cinsinden).
+    private const double DropLimit = 0.25;   // başın alçalması
+    private const double CloserLimit = 1.12; // kameraya yaklaşma (yüz büyümesi)
+    private const double SideLimit = 0.7;    // yana kayma
+    private const double RollLimit = 12;     // baş yatıklığı (derece)
+
+    private double _baseCenterX;
+    private string _detail = "";
 
     private readonly PostureClassifier _classifier;
     private readonly Queue<string> _history = new();
@@ -65,6 +74,7 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
     public void Reset()
     {
         _baseCenterY = 0;
+        _baseCenterX = 0;
         _lastSeen = default;
         _history.Clear();
         _baseHeight = 0;
@@ -91,7 +101,7 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         if (label is null) return null;
         if (context.IsLive) label = Smooth(label);
 
-        var result = new BodyPostureResult { Label = label, Source = source };
+        var result = new BodyPostureResult { Label = label, Source = source, Detail = source == "Geometrik" && face is not null ? _detail : "" };
         if (face is not null) AddEstimatedSkeleton(result, face.Box, context.Frame.Width, context.Frame.Height);
         return result;
     }
@@ -104,7 +114,10 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         double centerY = (face.Box.Y + face.Box.Height / 2.0) / context.Frame.Height;
         double faceRatio = (double)face.Box.Height / context.Frame.Height;
         _calibrationFrames++;
+        double centerX = (face.Box.X + face.Box.Width / 2.0) / context.Frame.Width;
+        _baseCenterX += (centerX - _baseCenterX) / _calibrationFrames;
         _baseCenterY += (centerY - _baseCenterY) / _calibrationFrames;
+        context.Banner ??= "Duruş referansı alınıyor: dik oturun";
         _baseHeight += (faceRatio - _baseHeight) / _calibrationFrames;
     }
 
@@ -122,12 +135,21 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         _lastShift = shift;
         _lastSeen = context.Timestamp;
 
+        // Yana kayma, yüz genişliği cinsinden.
+        double side = calibrated
+            ? Math.Abs((box.X + box.Width / 2.0) / context.Frame.Width - _baseCenterX) * context.Frame.Width / box.Width
+            : 0;
+        _detail = calibrated
+            ? $"alçalma {shift:+0.0;-0.0;0.0} · yaklaşma x{faceRatio / _baseHeight:F2} · yatıklık {roll:F0}°"
+            : "";
+
         if (roll > 35) return BodyPostureResult.Lying;
         if (calibrated)
         {
             if (shift < -0.55) return BodyPostureResult.Standing;
             if (shift > 1.4) return BodyPostureResult.Crouching;
-            if (shift > 0.35 || faceRatio > _baseHeight * 1.2 || roll > 15) return BodyPostureResult.Slouching;
+            if (shift > DropLimit || faceRatio > _baseHeight * CloserLimit || side > SideLimit || roll > RollLimit)
+                return BodyPostureResult.Slouching;
             return BodyPostureResult.Sitting;
         }
 
