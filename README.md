@@ -112,13 +112,13 @@ MainForm   Yalnızca arayüz olayları
 
 ## Ekran Görüntüleri
 
-**Ana ekran**
+**Yüz tanındı (yeşil çerçeve):** ad ve güven skoru, duygu / duruş / mesafe sonuçları ve sağda müfettiş önizlemeleri
 
-![Ana ekran](docs/screenshots/ana-ekran.png)
+![Tanınan yüz](docs/screenshots/ana-ekran.png)
 
-**Küçük pencerede yerleşim**
+**Eşiğin altında kaldı (kırmızı çerçeve):** baş yana dönünce güven düştüğü için yüz "Bilinmeyen" olarak işaretlenir; bakış oku dönüş yönünü gösterir
 
-![Kompakt görünüm](docs/screenshots/kompakt-gorunum.png)
+![Bilinmeyen yüz](docs/screenshots/bilinmeyen-yuz.png)
 
 ## Gizlilik ve Güvenlik
 
@@ -132,6 +132,8 @@ MainForm   Yalnızca arayüz olayları
 - Haar Cascade en iyi önden bakan yüzlerde çalışır. Yan profil ayrı bir cascade ile bulunur, ancak profilde
   kimlik, duygu ve göz ölçümü yenilenmez. Loş ışıkta yüz kaçabilir. Eğik veya yatay baş için görüntü döndürülerek
   yeniden aranır, kısa kaçırmalarda son konum 0,6 sn korunur.
+- Baş belirgin döndüğünde veya ışık arkadan geldiğinde güven düşer ve kayıtlı kişi "Bilinmeyen" görünebilir;
+  eşik kaydırıcısı ve farklı pozlardan örnek toplamak bunu azaltır.
 - LBPH güven yüzdesi, mesafeden türetilen bir göstergedir (`(1 − mesafe / 150) × 100`), olasılık değildir.
 - Canlılık kontrolü yalnızca basit bir gösterimdir; video tekrarı ile aldatılabilir, güvenlik amaçlı kullanılamaz.
 - Göz / ağız açıklığı yüz noktaları (landmark) olmadan piksel tabanlı tahmin edilir; gözlük, sakal ve ışık
