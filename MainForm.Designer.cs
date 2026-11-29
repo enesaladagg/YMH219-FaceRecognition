@@ -64,6 +64,19 @@ partial class MainForm
             lblStep3, lblPeople, lblStep4, btnTrain, btnDelete, Header("TANIMA EŞİĞİ"), trkThreshold, lblThreshold
         });
 
+        // ---- Eğitim sayfası: esneme kalibrasyonu ----
+        var lblMouthHelp = Hint("Kamera açıkken önce ağzınız kapalıyken (konuşup gülümseyebilirsiniz), sonra esner gibi açıkken kaydedin.");
+        btnMouthClosed = SideButton(Steps.FatigueAndFocusStep.MouthClosed);
+        btnMouthOpen = SideButton(Steps.FatigueAndFocusStep.MouthOpen);
+        btnMouthClosed.Tag = Steps.FatigueAndFocusStep.MouthClosed;
+        btnMouthOpen.Tag = Steps.FatigueAndFocusStep.MouthOpen;
+        lblMouthState = Hint("");
+        btnMouthClear = SideButton("Esneme kalibrasyonunu sil");
+        pageTraining.Controls.AddRange(new Control[]
+        {
+            Header("ESNEME KALİBRASYONU"), lblMouthHelp, btnMouthClosed, btnMouthOpen, lblMouthState, btnMouthClear
+        });
+
         // ---- Eğitim sayfası: duruş ----
         lblPostureHelp = Hint("Kamera açıkken bir duruş seçin; 5 saniye içinde o pozisyonu alıp bekleyin. En az 2 duruş kaydedince uygulama sizin örneklerinizle karar verir.");
         btnStanding = SideButton(BodyPostureResult.Standing);
@@ -199,12 +212,13 @@ partial class MainForm
     private ToolTip toolTip = null!;
     private FlowLayoutPanel toolbar = null!, pageTraining = null!, pageModules = null!;
     private Label lblCamera = null!, lblThreshold = null!, lblCollect = null!, lblPeople = null!, lblStep1 = null!,
-        lblStep2 = null!, lblStep3 = null!, lblStep4 = null!, lblPostureHelp = null!, lblPostureState = null!;
+        lblStep2 = null!, lblStep3 = null!, lblStep4 = null!, lblPostureHelp = null!, lblPostureState = null!, lblMouthState = null!;
     private NumericUpDown numCamera = null!;
     private ModernButton btnStart = null!, btnStop = null!, btnOpenImage = null!, btnSnapshot = null!, btnSaveFaces = null!,
         btnExport = null!, btnTabTraining = null!, btnTabModules = null!, btnCollect = null!, btnTrain = null!,
         btnDelete = null!, btnStanding = null!, btnSitting = null!, btnSlouching = null!, btnCrouching = null!,
-        btnLying = null!, btnCalibrate = null!, btnPostureClear = null!;
+        btnLying = null!, btnCalibrate = null!, btnPostureClear = null!,
+        btnMouthClosed = null!, btnMouthOpen = null!, btnMouthClear = null!;
     private CheckBox chkQuality = null!, chkRecognition = null!, chkLiveness = null!, chkEmotion = null!, chkHeadPose = null!,
         chkPosture = null!, chkFatigue = null!, chkDistance = null!, chkGesture = null!, chkPrivacy = null!, chkAnalytics = null!;
     private ProgressBar prgCollect = null!;

@@ -81,6 +81,7 @@ public partial class MainForm : Form
         btnTabTraining.Click += (_, _) => ShowPage(training: true);
         btnTabModules.Click += (_, _) => ShowPage(training: false);
         btnPostureClear.Click += (_, _) => RunSafely("Duruş örneklerini silme", ClearPostureSamples);
+        btnMouthClear.Click += (_, _) => RunSafely("Esneme kalibrasyonunu silme", ClearMouthSamples);
         Shown += (_, _) => ShowStartupWarnings();
         FormClosing += OnFormClosing;
 
@@ -127,22 +128,23 @@ public partial class MainForm : Form
 
     private void BindPostureButtons()
     {
-        foreach (ModernButton button in PostureButtons())
+        foreach (ModernButton button in PostureButtons().Concat(MouthButtons()))
         {
             button.Click += (_, _) =>
             {
                 string label = (string)button.Tag!;
-                if (_engine.RecordingPosture is not null)
+                if (_engine.RecordingLabel is not null)
                 {
-                    _engine.StopPostureRecording();
+                    _engine.StopRecording();
                 }
                 else if (!IsCameraRunning)
                 {
-                    Warn("Duruş eğitimi için önce kamerayı başlatın.");
+                    Warn("Eğitim için önce kamerayı başlatın.");
                 }
                 else
                 {
-                    _engine.StartPostureRecording(label);
+                    if (MouthButtons().Contains(button)) _engine.StartMouthRecording(label);
+                    else _engine.StartPostureRecording(label);
                     _wasRecording = true;
                 }
                 UpdatePostureState();
@@ -152,6 +154,15 @@ public partial class MainForm : Form
     }
 
     private ModernButton[] PostureButtons() => new[] { btnStanding, btnSitting, btnSlouching, btnCrouching, btnLying };
+
+    private ModernButton[] MouthButtons() => new[] { btnMouthClosed, btnMouthOpen };
+
+    private void ClearMouthSamples()
+    {
+        _engine.ClearMouthModel();
+        _engine.Log("Esneme kalibrasyonu silindi.");
+        UpdatePostureState();
+    }
 
     private void ClearPostureSamples()
     {
@@ -166,15 +177,20 @@ public partial class MainForm : Form
     /// <summary>Duruş düğmelerinde örnek sayısını ve sınıflandırıcının durumunu gösterir.</summary>
     private void UpdatePostureState()
     {
-        string? recording = _engine.RecordingPosture;
-        foreach (ModernButton button in PostureButtons())
+        string? recording = _engine.RecordingLabel;
+        foreach (ModernButton button in PostureButtons().Concat(MouthButtons()))
         {
             string label = (string)button.Tag!;
-            int count = _engine.PostureModel.Count(label);
+            int count = (MouthButtons().Contains(button) ? _engine.MouthModel : _engine.PostureModel).Count(label);
             string text = recording == label ? $"{label}: durdur" : count > 0 ? $"✓ {label} ({count})" : label;
             if (button.Text != text) button.Text = text;
             button.Primary = recording == label;
         }
+        lblMouthState.Text = _engine.MouthModel.IsTrained
+            ? "✓ Esneme kalibre edildi."
+            : "Kalibre edilmedi; genel eşik kullanılıyor.";
+        lblMouthState.ForeColor = _engine.MouthModel.IsTrained ? Theme.Success : Theme.Muted;
+
         lblPostureState.Text = _engine.PostureModel.IsTrained
             ? "✓ Duruş modeli eğitildi; kararlar sizin örneklerinizden."
             : "Henüz eğitilmedi; geometrik kurallar kullanılıyor.";
@@ -265,7 +281,7 @@ public partial class MainForm : Form
         finally
         {
             _engine.StopCollection();
-            _engine.StopPostureRecording();
+            _engine.StopRecording();
             _cameraCancel.Dispose();
             _cameraCancel = null;
             if (!IsDisposed)

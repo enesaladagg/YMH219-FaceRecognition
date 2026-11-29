@@ -52,7 +52,8 @@ public sealed class VisionEngine : IDisposable
         HeadPose = _pipeline.Add(new HeadPoseStep());
         PostureModel.Load(warnings);
         Posture = _pipeline.Add(new BodyPostureStep(PostureModel, warnings));
-        Fatigue = _pipeline.Add(new FatigueAndFocusStep());
+        MouthModel.Load(warnings);
+        Fatigue = _pipeline.Add(new FatigueAndFocusStep(MouthModel));
         Distance = _pipeline.Add(new DistanceEstimatorStep());
         Gesture = _pipeline.Add(new GestureControlStep());
         Privacy = _pipeline.Add(new PrivacyBlurStep());
@@ -66,7 +67,8 @@ public sealed class VisionEngine : IDisposable
 
     public FaceModelService Model { get; } = new();
     public DatasetService Dataset { get; } = new();
-    public PostureClassifier PostureModel { get; } = new();
+    public SampleClassifier PostureModel { get; } = new(AppPaths.PostureSamples);
+    public SampleClassifier MouthModel { get; } = new(AppPaths.MouthSamples);
     public BehaviorAnalyticsService Analytics { get; } = new();
 
     public FaceDetectionStep Detection { get; }
@@ -93,39 +95,46 @@ public sealed class VisionEngine : IDisposable
     public bool IsCollecting => _collectName is not null;
     public string CollectionStatus { get; private set; } = "";
 
-    public const int PostureSamplesPerSession = 40;
-    private static readonly TimeSpan PostureCountdown = TimeSpan.FromSeconds(5);
+    private const int SamplesPerLabel = 40;
     private string? _recordLabel;
+    private SampleClassifier? _recordTarget;
     private int _recorded;
     private DateTime _recordFrom;
 
-    public string? RecordingPosture => _recordLabel;
+    /// <summary>Şu anda kaydedilen duruş / ağız etiketi (yoksa null).</summary>
+    public string? RecordingLabel => _recordLabel;
 
-    /// <summary>Geri sayımdan sonra seçilen duruş için örnek kaydetmeye başlar.</summary>
-    public void StartPostureRecording(string label)
+    /// <summary>Geri sayımdan sonra duruş örneği kaydeder.</summary>
+    public void StartPostureRecording(string label) => StartRecording(PostureModel, label, countdownSeconds: 5);
+
+    /// <summary>Geri sayımdan sonra ağız (açık / kapalı) örneği kaydeder.</summary>
+    public void StartMouthRecording(string label) => StartRecording(MouthModel, label, countdownSeconds: 3);
+
+    private void StartRecording(SampleClassifier target, string label, int countdownSeconds)
     {
         lock (_lock)
         {
-            PostureModel.Remove(label);
+            target.Remove(label);
+            _recordTarget = target;
             _recordLabel = label;
             _recorded = 0;
-            _recordFrom = DateTime.Now + PostureCountdown;
+            _recordFrom = DateTime.Now.AddSeconds(countdownSeconds);
         }
     }
 
-    public void StopPostureRecording()
+    public void StopRecording()
     {
         lock (_lock)
         {
             if (_recordLabel is null) return;
             try
             {
-                PostureModel.Save();
-                Log($"Duruş kaydedildi: {_recordLabel} ({_recorded} örnek).");
+                _recordTarget!.Save();
+                Log($"Eğitim kaydedildi: {_recordLabel} ({_recorded} örnek).");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Log($"Duruş örnekleri kaydedilemedi: {ex.Message}");
+                Log($"Eğitim örnekleri kaydedilemedi: {ex.Message}");
             }
             _recordLabel = null;
         }
@@ -141,22 +150,46 @@ public sealed class VisionEngine : IDisposable
         }
     }
 
-    private void RecordPosture(FrameContext context)
+    public void ClearMouthModel()
+    {
+        lock (_lock)
+        {
+            _recordLabel = null;
+            MouthModel.Clear();
+        }
+    }
+
+    private void Record(FrameContext context)
     {
         if (!context.IsLive) return;
 
         double wait = (_recordFrom - context.Timestamp).TotalSeconds;
         if (wait > 0)
         {
-            context.Banner = $"{_recordLabel}: pozisyonu alın... {Math.Ceiling(wait):F0}";
+            context.Banner = $"{_recordLabel}: hazırlanın... {Math.Ceiling(wait):F0}";
             return;
         }
 
-        PostureModel.Add(_recordLabel!, PostureClassifier.Extract(context.Gray, context.PrimaryFace));
+        float[] features;
+        if (_recordTarget == MouthModel)
+        {
+            if (context.PrimaryFace is not FaceAnalysisResult face || face.ProfileSide != 0)
+            {
+                context.Banner = "Yüzünüzü kameraya çevirin";
+                return;
+            }
+            features = SampleClassifier.ExtractMouth(context.Gray, face.Box);
+        }
+        else
+        {
+            features = SampleClassifier.Extract(context.Gray, context.PrimaryFace);
+        }
+
+        _recordTarget!.Add(_recordLabel!, features);
         _recorded++;
         _recordFrom = context.Timestamp + TimeSpan.FromMilliseconds(150);
-        context.Banner = $"{_recordLabel} kaydediliyor: {_recorded}/{PostureSamplesPerSession}";
-        if (_recorded >= PostureSamplesPerSession) StopPostureRecording();
+        context.Banner = $"{_recordLabel} kaydediliyor: {_recorded}/{SamplesPerLabel}";
+        if (_recorded >= SamplesPerLabel) StopRecording();
     }
 
     public int CollectedCount => _collected;
@@ -210,7 +243,7 @@ public sealed class VisionEngine : IDisposable
 
             if (_collectName is not null) CollectSample(context);
             if (_collectName is not null) context.Banner = isLive ? $"{CurrentPrompt}  ({_collected}/{SamplesPerSession})" : CollectionStatus;
-            if (_recordLabel is not null) RecordPosture(context);
+            if (_recordLabel is not null) Record(context);
 
             FaceAnalysisResult? selected =
                 context.Faces.FirstOrDefault(f => f.TrackId == SelectedTrackId) ?? context.PrimaryFace;

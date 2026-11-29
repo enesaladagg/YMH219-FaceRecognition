@@ -45,6 +45,11 @@ Visual Studio kullanıyorsanız `YMH219-FaceRecognition.sln` dosyasını açıp 
 4. Tanınan yüzler **yeşil**, bilinmeyenler **kırmızı** çerçeve alır. Eşiği kaydırıcıyla ayarlayın.
 5. **CSV Rapor** ile yoklama ve süre istatistiklerini dışa aktarın.
 
+### Esneme kalibrasyonu (önerilir)
+
+Kamera açıkken **Eğitim** sayfasında önce **Ağız kapalı**, sonra **Ağız açık** düğmesine basın. Uygulama bıyık, ışık
+ve yüz şeklinize göre ağzın açık olup olmadığını öğrenir. Yapılmazsa genel bir eşik kullanılır ve daha çok yanılır.
+
 ### Duruş eğitimi
 
 Kamera açıkken **Eğitim** sayfasının altındaki duruş düğmelerinden birine basın (ör. "Ayakta"); 5 saniyelik
@@ -57,7 +62,7 @@ Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 | Klasör | İçerik |
 |---|---|
 | `Dataset/{KisiAdi}/` | Eğitim örnekleri (100x100 gri) |
-| `Models/` | `trained_lbph_model.yml`, `labels.json`, `posture_samples.json` |
+| `Models/` | `trained_lbph_model.yml`, `labels.json`, `posture_samples.json`, `mouth_samples.json` |
 | `CapturedFaces/` | Anlık kayıtlar ve kırpılan yüzler |
 | `Reports/` | CSV raporları |
 
@@ -80,7 +85,7 @@ Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 | 4 | Duygu Analizi | `emotion-ferplus-8.onnx` varsa CNN (Mutlu, Nötr, Şaşkın, Üzgün, Sinirli, Ciddi); yoksa gülümseme cascade'i + ağız / göz oranları |
 | 5 | Bakış Yönü ve Baş Açısı | Göz merkezlerinin sapması, `Math.Atan2` ile yatıklık, yön oku |
 | 6 | Vücut Duruşu | Kullanıcı örnekleriyle eğitilen k-NN; eğitilmemişse kalibrasyona göre kurallar; yüz kaybolunca üst vücut cascade'i; MoveNet ONNX varsa 17 eklem |
-| 7 | Odak ve Yorgunluk | 1,5 sn kapalı göz → uyuklama; ağız boşluğu 1,5 sn belirgin açık → esneme; odak skoru |
+| 7 | Odak ve Yorgunluk | 1,5 sn kapalı göz → uyuklama; ağız 1,5 sn açık → esneme (kullanıcı kalibrasyonuyla k-NN, yoksa açıklık oranı); odak skoru |
 | 8 | Mesafe Ölçer | İğne deliği modeli `D = (W × f) / P`, W = 6,3 cm |
 | 9 | El ve Kafa Jestleri | Farneback optik akışı; el sallama → anlık kayıt, baş sallama → Evet / Hayır (varsayılan kapalı) |
 | 10 | Müfettiş ve Gizlilik Kalkanı | Ham / CLAHE / LBP önizlemeleri; tanınmayan yüzlere Gaussian Blur |

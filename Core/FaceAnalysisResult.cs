@@ -57,6 +57,8 @@ public sealed class FaceAnalysisResult
     // Yorgunluk
     public bool IsDrowsy { get; set; }
     public bool IsYawning { get; set; }
+    /// <summary>Kalibrasyon yapıldıysa ağzın açık / kapalı kararı.</summary>
+    public bool? IsMouthOpen { get; set; }
     public double? FocusScore { get; set; }
 
     // Mesafe

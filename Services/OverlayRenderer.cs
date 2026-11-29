@@ -99,7 +99,8 @@ public static class OverlayRenderer
             face.DistanceNote == "İdeal" ? Known : Warning));
         rows.Add(("Odak", face.FocusScore is double focus ? $"%{Math.Round(focus / 5) * 5:F0}" : "-",
             face.FocusScore >= 60 ? Known : Warning));
-        rows.Add(("Ağız", $"{Math.Round(face.MouthOpenness * 20) / 20:F2}", face.IsYawning ? Warning : Color.White));
+        string mouth = face.IsMouthOpen is bool open ? (open ? "Açık" : "Kapalı") : $"{Math.Round(face.MouthOpenness * 20) / 20:F2}";
+        rows.Add(("Ağız", mouth, face.IsYawning ? Warning : Color.White));
         rows.Add(("Uyarı", face.IsDrowsy ? "Uyuklama Uyarısı" : face.IsYawning ? "Esneme Algılandı" : "-",
             face.IsDrowsy ? Unknown : Warning));
 

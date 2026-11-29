@@ -12,6 +12,7 @@ Reports/
 Models/*.yml
 Models/labels.json
 Models/posture_samples.json
+Models/mouth_samples.json
 
 # Büyük derin öğrenme modelleri
 Models/*.onnx

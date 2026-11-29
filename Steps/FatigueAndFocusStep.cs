@@ -23,7 +23,13 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
         public double Focus = 100;
     }
 
+    public const string MouthClosed = "Ağız kapalı";
+    public const string MouthOpen = "Ağız açık";
+
     private readonly TrackStateStore<State> _states = new();
+    private readonly SampleClassifier _mouthModel;
+
+    public FatigueAndFocusStep(SampleClassifier mouthModel) => _mouthModel = mouthModel;
 
     public override string StepName => "Odak ve Yorgunluk";
 
@@ -36,11 +42,13 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
             DateTime now = context.Timestamp;
             State state = _states.Get(face.TrackId, now);
 
+            // Esneme: kısa süre korunan yüzde de ağız bölgesine bakılır (baş geriye gidince yüz kaçabilir).
+            if (face.ProfileSide == 0) TrackMouth(context, face, state, now);
+
             // Bu karede görülmeyen veya profildeki yüzde ölçüm yoktur: sayaçlar ilerletilmez.
             if (face.IsCoasting || face.ProfileSide != 0)
             {
                 state.EyesClosedSince = null;
-                face.IsYawning = state.WasYawning;
                 face.FocusScore = Math.Clamp(state.Focus, 0, 100);
                 continue;
             }
@@ -48,26 +56,6 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
             // Belirgin eğik başta göz bulunamaması "göz kapalı" sayılmaz.
             bool closed = face.EyesClosed && Math.Abs(face.RollDegrees) <= 20;
             state.EyesClosedSince = closed ? state.EyesClosedSince ?? now : null;
-            // Kişinin kapalı ağız değeri öğrenilir (küçük değerler hemen, büyükler çok yavaş).
-            state.ClosedMouth = face.MouthOpenness < state.ClosedMouth
-                ? face.MouthOpenness
-                : state.ClosedMouth * 0.995 + face.MouthOpenness * 0.005;
-
-            // Bir iki karelik ölçüm kopması süreyi sıfırlamaz.
-            if (face.MouthOpenness > Math.Clamp(state.ClosedMouth * YawnOverClosed, MinYawnRatio, MaxYawnRatio))
-            {
-                state.MouthOpenSince ??= now;
-                state.MouthLastOpen = now;
-            }
-            else if (now - state.MouthLastOpen > MouthGap)
-            {
-                state.MouthOpenSince = null;
-            }
-
-            face.IsDrowsy = state.EyesClosedSince is DateTime eyes && now - eyes >= DrowsyAfter;
-            face.IsYawning = state.MouthOpenSince is DateTime mouth && now - mouth >= YawnAfter;
-            if (face.IsYawning && !state.WasYawning) context.Messages.Add("Esneme Algılandı");
-            state.WasYawning = face.IsYawning;
 
             double target = 100;
             if (face.GazeDirection is not null && face.GazeDirection != "Düz Bakıyor") target -= 30;
@@ -78,6 +66,43 @@ public sealed class FatigueAndFocusStep : FaceProcessorStepBase, IResettableStep
             state.Focus = state.Focus * 0.92 + target * 0.08;
             face.FocusScore = Math.Clamp(state.Focus, 0, 100);
         }
+    }
+
+    /// <summary>
+    /// Kalibrasyon varsa k-NN, yoksa açıklık oranı kullanılır. Ağız 1,5 sn kesintisiz açıksa
+    /// esnemedir; konuşma sırasındaki kısa açılmalar sayılmaz.
+    /// </summary>
+    private void TrackMouth(FrameContext context, FaceAnalysisResult face, State state, DateTime now)
+    {
+        bool open;
+        if (_mouthModel.IsTrained)
+        {
+            open = _mouthModel.Classify(SampleClassifier.ExtractMouth(context.Gray, face.Box)) == MouthOpen;
+            face.IsMouthOpen = open;
+        }
+        else
+        {
+            // Kişinin kapalı ağız değeri öğrenilir (küçük değerler hemen, büyükler çok yavaş).
+            state.ClosedMouth = face.MouthOpenness < state.ClosedMouth
+                ? face.MouthOpenness
+                : state.ClosedMouth * 0.995 + face.MouthOpenness * 0.005;
+            open = face.MouthOpenness > Math.Clamp(state.ClosedMouth * YawnOverClosed, MinYawnRatio, MaxYawnRatio);
+        }
+
+        // Bir iki karelik ölçüm kopması süreyi sıfırlamaz.
+        if (open)
+        {
+            state.MouthOpenSince ??= now;
+            state.MouthLastOpen = now;
+        }
+        else if (now - state.MouthLastOpen > MouthGap)
+        {
+            state.MouthOpenSince = null;
+        }
+
+        face.IsYawning = state.MouthOpenSince is DateTime since && now - since >= YawnAfter;
+        if (face.IsYawning && !state.WasYawning) context.Messages.Add("Esneme Algılandı");
+        state.WasYawning = face.IsYawning;
     }
 
     public void Reset() => _states.Clear();

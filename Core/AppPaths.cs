@@ -16,6 +16,7 @@ public static class AppPaths
     public const string LbphModel = "Models/trained_lbph_model.yml";
     public const string Labels = "Models/labels.json";
     public const string PostureSamples = "Models/posture_samples.json";
+    public const string MouthSamples = "Models/mouth_samples.json";
     public const string EmotionOnnx = "Models/emotion-ferplus-8.onnx";
     public const string PoseOnnx = "Models/movenet_singlepose_lightning.onnx";
 

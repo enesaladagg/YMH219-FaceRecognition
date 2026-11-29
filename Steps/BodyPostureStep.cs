@@ -29,7 +29,7 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
     private double _baseCenterX;
     private string _detail = "";
 
-    private readonly PostureClassifier _classifier;
+    private readonly SampleClassifier _classifier;
     private readonly Queue<string> _history = new();
     private Net? _net;
     private readonly CascadeClassifier? _upperBody;
@@ -40,7 +40,7 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
     private double _baseHeight;
     private int _calibrationFrames;
 
-    public BodyPostureStep(PostureClassifier classifier, ICollection<string> warnings)
+    public BodyPostureStep(SampleClassifier classifier, ICollection<string> warnings)
     {
         _classifier = classifier;
         _upperBody = CascadeLoader.TryLoad(AppPaths.UpperBodyCascade, warnings);
@@ -90,7 +90,7 @@ public sealed class BodyPostureStep : FaceProcessorStepBase, IResettableStep, ID
         string? label = null;
         string source = "Eğitilmiş";
         if (context.IsLive && _classifier.IsTrained)
-            label = _classifier.Classify(PostureClassifier.Extract(context.Gray, face));
+            label = _classifier.Classify(SampleClassifier.Extract(context.Gray, face));
 
         // 2) Aksi hâlde dik oturuş referansına göre kurallar.
         if (label is null)
