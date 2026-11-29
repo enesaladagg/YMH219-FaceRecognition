@@ -48,7 +48,7 @@ public static class OverlayRenderer
             g.DrawRectangle(pen, box);
 
         string title = face.IsKnown
-            ? $"{face.Name}  %{face.Confidence:F0} Güven"
+            ? $"{face.Name}  %{face.Confidence:F0} Güven{(face.IsIdentityHeld ? " (takip)" : "")}"
             : face.Distance is null ? "Bilinmeyen" : $"Bilinmeyen  %{face.Confidence:F0} Güven";
         DrawLabel(g, font, title, box.Left, box.Top - font.Height - 2, color);
 

@@ -75,7 +75,7 @@ Dosyaların yeri (derleme çıktı klasörü, ör. `bin/Debug/net8.0-windows/`):
 | # | Modül | Yöntem |
 |---|---|---|
 | 1 | Veri Kalitesi Denetçisi | Laplacian varyansı ve ortalama parlaklık; bulanık / karanlık örnek reddedilir |
-| 2 | LBPH Kimlik Tanıma | CLAHE + `LBPHFaceRecognizer`, eğitimde veri çoğaltma, canlıda son karelerin oylaması; TrackBar (40–100) ile eşik |
+| 2 | LBPH Kimlik Tanıma | CLAHE + `LBPHFaceRecognizer`, veri çoğaltma, son karelerin oylaması; baş dönünce kimlik en çok 8 sn korunur "(takip)"; TrackBar (40–100) ile eşik |
 | 3 | Canlılık Kontrolü | Göz kırpma (açık → kapalı → açık) izlenir |
 | 4 | Duygu Analizi | `emotion-ferplus-8.onnx` varsa CNN (Mutlu, Nötr, Şaşkın, Üzgün, Sinirli, Ciddi); yoksa gülümseme cascade'i + ağız / göz oranları |
 | 5 | Bakış Yönü ve Baş Açısı | Göz merkezlerinin sapması, `Math.Atan2` ile yatıklık, yön oku |
@@ -133,7 +133,8 @@ MainForm   Yalnızca arayüz olayları
   kimlik, duygu ve göz ölçümü yenilenmez. Loş ışıkta yüz kaçabilir. Eğik veya yatay baş için görüntü döndürülerek
   yeniden aranır, kısa kaçırmalarda son konum 0,6 sn korunur.
 - Baş belirgin döndüğünde veya ışık arkadan geldiğinde güven düşer ve kayıtlı kişi "Bilinmeyen" görünebilir;
-  eşik kaydırıcısı ve farklı pozlardan örnek toplamak bunu azaltır.
+  eşik kaydırıcısı ve farklı pozlardan örnek toplamak bunu azaltır. Takip kesilmeden dönülürse son doğrulanan
+  ad kısa süre korunur; bu sırada yüz yeniden doğrulanmaz.
 - LBPH güven yüzdesi, mesafeden türetilen bir göstergedir (`(1 − mesafe / 150) × 100`), olasılık değildir.
 - Canlılık kontrolü yalnızca basit bir gösterimdir; video tekrarı ile aldatılabilir, güvenlik amaçlı kullanılamaz.
 - Göz / ağız açıklığı yüz noktaları (landmark) olmadan piksel tabanlı tahmin edilir; gözlük, sakal ve ışık

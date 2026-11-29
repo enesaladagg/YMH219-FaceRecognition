@@ -36,6 +36,8 @@ public sealed class FaceAnalysisResult
     // Kimlik
     public string Name { get; set; } = "Bilinmeyen";
     public bool IsKnown { get; set; }
+    /// <summary>Baş döndüğü için kimlik önceki doğrulamadan korunuyor.</summary>
+    public bool IsIdentityHeld { get; set; }
     public double Confidence { get; set; }
     public double? Distance { get; set; }
 
